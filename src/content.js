@@ -242,6 +242,14 @@
     switch (message?.type) {
       case 'describe': reply(describe()); break;
       case 'idle': reply({ idle: document.hasFocus() && !isTyping(document.activeElement) && !/^i?frame$/i.test(document.activeElement?.localName || '') }); break;
+      case 'giveFocus': {
+        // The page around a player may hand it the keyboard, also where the player may not take it.
+        const frames = [...document.querySelectorAll('iframe')].map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width >= 300 && r.height >= 160);
+        const frame = frames.find(({ el }) => el.src === message.url) || frames.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height)[0];
+        if (frame && playerButton.mayTakeFocus()) frame.el.focus({ preventScroll: true });
+        reply({});
+        break;
+      }
       case 'hash': movieHash().then(reply); return true;
       case 'show': reply(show(message)); break;
       case 'offset': reply(change((s, video) => {
@@ -307,7 +315,7 @@
       if (window === top) return; // another window, or a frame that has the keyboard
       const answer = await chrome.runtime.sendMessage({ type: 'mayFocus' }).catch(() => null);
       if (!answer?.free) return;
-      window.focus();
+      if (!document.hasFocus() && playerButton.mayTakeFocus()) window.focus();
     }
     const now = document.activeElement;
     if (!now || now === document.body || now === document.documentElement) playerButton.focusPlayer(video);

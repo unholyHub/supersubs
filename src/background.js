@@ -272,7 +272,13 @@ async function playback(_message, sender) {
 /** A player in a frame wants the keyboard because the mouse is over it. Not while someone types elsewhere. */
 async function mayFocus(_message, sender) {
   const answer = await chrome.tabs.sendMessage(sender.tab.id, { type: 'idle' }, { frameId: 0 }).catch(() => null);
-  return { free: Boolean(answer?.idle) };
+  if (!answer?.idle) return { free: false };
+  // From the page inwards, each one hands the keyboard to the frame it holds.
+  const frames = (await chrome.webNavigation.getAllFrames({ tabId: sender.tab.id })) || [];
+  const way = [];
+  for (let f = frames.find((x) => x.frameId === sender.frameId); f && f.parentFrameId >= 0; f = frames.find((x) => x.frameId === f.parentFrameId)) way.unshift(f);
+  for (const f of way) await chrome.tabs.sendMessage(sender.tab.id, { type: 'giveFocus', url: f.url }, { frameId: f.parentFrameId }).catch(() => {});
+  return { free: true };
 }
 
 /** Downloads count against a daily limit, so keep what was already fetched. */

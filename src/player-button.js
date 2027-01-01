@@ -200,9 +200,17 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
     menu.addEventListener('load', () => menu?.focus());
   }
 
+  /** A site can forbid a player in a frame to take the keyboard by itself. Chrome reports every try as an error. */
+  function mayTakeFocus() {
+    const NAME = 'focus-without-user-activation';
+    const policy = document.featurePolicy;
+    return navigator.userActivation.isActive || !policy?.features().includes(NAME) || policy.allowsFeature(NAME);
+  }
+
   /** Many players only hear keys while their own box has the focus. */
   function focusPlayer(video) {
     const el = keyBox(video);
+    if (!mayTakeFocus()) return; // passKey() does without it
     if (!el || holders.has(el)) return window.focus();
     el.focus({ preventScroll: true });
     lent = el;
@@ -246,7 +254,7 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
         if (video.paused || !controlsShown(video)) return;
         holders.delete(el);
         innocent.add(el);
-        if (document.activeElement === document.body) el.focus({ preventScroll: true });
+        if (document.activeElement === document.body && mayTakeFocus()) el.focus({ preventScroll: true });
       }, 4000);
     }, 5000);
   }
@@ -255,7 +263,7 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
     if (!e.isTrusted || menu || e.ctrlKey || e.altKey || e.metaKey || e.target !== document.body) return;
     const video = mainVideo();
     const el = video && keyBox(video);
-    if (!el || !holders.has(el)) return;
+    if (!el || (!holders.has(el) && mayTakeFocus())) return;
     e.stopImmediatePropagation();
     const copy = new KeyboardEvent(e.type, {
       key: e.key, code: e.code, keyCode: e.keyCode, which: e.which, charCode: e.charCode, location: e.location, repeat: e.repeat,
@@ -336,6 +344,7 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
 
   return {
     focusPlayer,
+    mayTakeFocus,
     isOpen: () => Boolean(menu),
     refresh: () => { allowed = null; place(); },
     found: (n) => { count = n; label(); }

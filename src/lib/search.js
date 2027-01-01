@@ -14,10 +14,29 @@ const SOURCE_WORDS = ['web', 'webdl', 'webrip', 'bluray', 'brrip', 'bdrip', 'hdt
 /** "CD1" and "CD2" releases split a film in two, and each file covers only its half. */
 const partOf = (name) => Number(/(?:^|[\W_])(?:cd|disc|part)[\W_]?([1-9])(?!\d)/i.exec(name || '')?.[1]) || null;
 
-export async function searchAll(media, settings) {
+/** tell(sources, results) is called at the start and each time a source has answered. */
+export async function searchAll(media, settings, tell = () => {}) {
   const active = PROVIDERS.filter((p) => p.configured(settings));
   if (!active.length) return { results: [], errors: [], needsSetup: true };
-  const settled = await Promise.allSettled(active.map((p) => p.search(media, settings.languages, settings)));
+  const sources = active.map((p) => ({ id: p.id, name: p.name, state: 'searching', found: 0 }));
+  let soFar = [];
+  const report = () => {
+    const results = rank(soFar, media, settings.languages);
+    for (const s of sources) s.found = results.filter((r) => r.provider === s.id).length;
+    tell(sources, results);
+  };
+  report();
+  const settled = await Promise.allSettled(active.map(async (p, i) => {
+    try {
+      const found = await p.search(media, settings.languages, settings);
+      soFar = [...soFar, ...found];
+      sources[i].state = 'done';
+      return found;
+    } catch (e) {
+      Object.assign(sources[i], { state: 'failed', error: e.message });
+      throw e;
+    } finally { report(); }
+  }));
   return {
     results: rank(settled.flatMap((s) => s.value || []), media, settings.languages),
     errors: settled.filter((s) => s.status === 'rejected').map((s) => s.reason.message),

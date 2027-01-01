@@ -71,7 +71,7 @@ async function detect({ tabId }) {
   };
 }
 
-async function search({ tabId, media }) {
+async function search({ tabId, media, searchId }) {
   const settings = await getSettings();
   if (!hasKey(settings)) return { results: [], errors: [], needsSetup: true };
   if (!settings.consent) return { results: [], errors: [], needsConsent: true };
@@ -81,7 +81,10 @@ async function search({ tabId, media }) {
   if (withVideo) {
     full.movieHash = await chrome.tabs.sendMessage(tabId, { type: 'hash' }, { frameId: withVideo.frameId }).catch(() => null);
   }
-  const answer = await searchAll(full, settings);
+  const answer = await searchAll(full, settings, (sources, results) => {
+    // For the menu that asked. It may have been closed meanwhile.
+    if (searchId) chrome.runtime.sendMessage({ type: 'progress', searchId, sources, results: results.slice(0, 100) }).catch(() => {});
+  });
   const best = await bestOf(answer.results, settings, media);
   const last = { url, pageTitle: top?.page.documentTitle, media: full, ...answer, results: answer.results.slice(0, 100), bestId: best?.id || null };
   if (!answer.needsSetup) await chrome.storage.session.set({ [`tab:${tabId}`]: last });

@@ -35,7 +35,11 @@
   <button type="button" role="tab" id="tab-file" aria-controls="panel-file" aria-selected="false" tabindex="-1">File</button>
 </div>
 <div id="panels">
-  <div role="tabpanel" id="panel-subtitles" aria-labelledby="tab-subtitles"><ul id="results" aria-label="Available online subtitles"></ul><button id="showHidden" type="button" aria-expanded="false" hidden></button></div>
+  <div role="tabpanel" id="panel-subtitles" aria-labelledby="tab-subtitles"><div id="progress" hidden>
+    <div id="bar" role="progressbar" aria-label="Search progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <ul id="steps"></ul>
+    <button id="early" type="button" hidden></button>
+  </div><ul id="results" aria-label="Available online subtitles"></ul><button id="showHidden" type="button" aria-expanded="false" hidden></button></div>
   <div role="tabpanel" id="panel-timing" aria-labelledby="tab-timing" hidden>
     <p class="dim" id="noSync">Add a subtitle first. Then you can move it earlier or later here.</p>
     <div id="sync" hidden>

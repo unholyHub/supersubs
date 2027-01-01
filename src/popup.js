@@ -102,7 +102,7 @@ function render() {
     button.classList.toggle('saved', have);
     meta.prepend(Object.assign(document.createElement('span'), { className: 'state', textContent: have ? 'Downloaded' : 'Not downloaded' }), flag(r.language), `${languageName(r.language)} · `);
     button.append(name, meta);
-    button.addEventListener('click', () => use(r));
+    button.addEventListener('click', () => { Object.assign(meta.firstElementChild, { className: 'state adding', textContent: 'Adding' }); use(r); });
     const li = document.createElement('li');
     const off = isHidden(r);
     const hide = Object.assign(document.createElement('button'), { type: 'button', className: 'hide', disabled: busy, textContent: off ? 'Bring back' : '×' });
@@ -166,10 +166,61 @@ async function timing(start) {
   renderTiming();
 }
 
+// What a search is doing: each source, and then turning on the best match.
+let newest; // id of the last search
+let searching = null; // { id, sources, results, started, adds, adding }
+const EARLY = 2500; // ms before offering what has been found so far
+
+function renderProgress() {
+  const s = searching;
+  $('progress').hidden = !s;
+  $('results').hidden = Boolean(s);
+  if (!s) return;
+  $('showHidden').hidden = true;
+  const waiting = s.sources.filter((x) => x.state === 'searching');
+  const rows = s.sources.map((x) => [x.state, x.name, {
+    searching: x.id === 'bazarr' ? 'Searching, can take 20 seconds' : 'Searching',
+    done: x.found ? `${x.found} found` : 'Nothing found',
+    failed: x.error
+  }[x.state]]);
+  if (s.adds) rows.push([s.adding ? 'searching' : 'waiting', 'Turn on the best match', s.adding ? 'Adding' : '']);
+  $('steps').replaceChildren(...rows.map(([state, name, text]) => {
+    const li = Object.assign(document.createElement('li'), { className: state });
+    li.append(Object.assign(document.createElement('b'), { textContent: name }), Object.assign(document.createElement('span'), { textContent: text }));
+    return li;
+  }));
+  // Every part of the bar is a step that has really ended. The first one is reading the video.
+  const part = Math.round(100 * (Number(s.begun) + s.sources.length - waiting.length) / (1 + s.sources.length + Number(s.adds)));
+  $('bar').setAttribute('aria-valuenow', part);
+  $('bar').firstElementChild.style.width = `${part}%`;
+  const found = s.results.filter((r) => !isHidden(r)).length;
+  $('early').hidden = s.adding || !waiting.length || !found || Date.now() - s.started < EARLY;
+  $('early').textContent = `Show the ${found} found so far`;
+}
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type !== 'progress' || message.searchId !== searching?.id) return;
+  Object.assign(searching, { sources: message.sources, results: message.results, begun: true });
+  const left = message.sources.filter((x) => x.state === 'searching').map((x) => x.name);
+  if (left.length) say(left.length === 1 && message.sources.length > 1 ? `Waiting for ${left[0]}…` : `Searching ${left.length} ${left.length === 1 ? 'source' : 'sources'}…`);
+  renderProgress();
+});
+
+/** Stop waiting. What the slow sources find is added below later, so that the list does not jump. */
+$('early').addEventListener('click', () => {
+  const slow = searching.sources.filter((x) => x.state === 'searching').map((x) => x.name).join(' and ');
+  results = searching.results;
+  searching = null;
+  setBusy(false);
+  renderProgress();
+  render();
+  say(`Pick a subtitle. ${slow} will be added when ready.`);
+});
+
 /** auto: nobody picked this one, so another good match may take its place. */
 async function use(result, auto = false) {
   setBusy(true);
-  say('Adding subtitles…');
+  say(saved.has(savedKey(result, readForm())) ? 'Adding subtitles…' : `Downloading from ${PROVIDERS.find((p) => p.id === result.provider)?.name || 'the source'}…`);
   try {
     ({ applied } = await ask('apply', { result, media: readForm(), auto }));
     say(`${languageName(result.language)} subtitles are on.`);
@@ -244,21 +295,41 @@ async function find() {
   nameSearch();
   openTab(tabs[0]);
   setBusy(true);
-  say('Checking for subtitles…');
+  say('Checking what is playing…');
+  const settings = await getSettings();
+  ({ hidden } = settings);
+  const id = newest = crypto.randomUUID();
+  searching = {
+    id, results: [], begun: false, started: Date.now(), adds: settings.applyBest, adding: false,
+    sources: settings.consent ? PROVIDERS.filter((p) => p.configured(settings)).map((p) => ({ id: p.id, name: p.name, state: 'searching', found: 0 })) : []
+  };
+  if (settings.consent && hasKey(settings)) renderProgress();
+  setTimeout(() => { if (searching?.id === id) renderProgress(); }, EARLY);
   try {
-    const answer = await ask('search', { media: wanted });
+    const answer = await ask('search', { media: wanted, searchId: id });
+    if (searching?.id !== id) { // the user did not wait for it
+      if (newest !== id) return;
+      const more = answer.results.filter((r) => !results.some((x) => x.id === r.id));
+      results = [...results, ...more];
+      if (!busy && !applied) say(['Pick a subtitle.', ...answer.errors].join('\n'));
+      return render();
+    }
     if (answer.needsConsent) { askConsent(); setBusy(false); return say('One question before the first search.'); }
     if (answer.needsSetup) { setBusy(false); return showGuide(); }
     results = answer.results;
-    ({ hidden } = await getSettings());
     $('search').open = !results.length; // the name may need correcting
-    const { applyBest } = await getSettings();
     const best = results.find((r) => r.id === answer.bestId);
     if (!results.length) say([...answer.errors, answer.errors.length ? '' : 'No subtitles found. Check the name, or add another language in Settings.'].filter(Boolean).join('\n'), answer.errors.length > 0);
-    else if (applyBest && best) { setBusy(false); return await use(best, true); }
+    else if (settings.applyBest && best) {
+      searching.adding = true;
+      renderProgress();
+      return await use(best, true);
+    }
     else if (results.every(isHidden)) say(['You have hidden all subtitles for this. Bring one back below.', ...answer.errors].join('\n'));
     else say([best ? 'Pick a subtitle.' : 'None of these is a sure match. Pick one.', ...answer.errors].join('\n'));
-  } catch (e) { say(e.message, true); }
+  } catch (e) { if (searching?.id !== id) return; say(e.message, true); } finally {
+    if (searching?.id === id) { searching = null; renderProgress(); render(); }
+  }
   setBusy(false);
   render();
 }

@@ -10,6 +10,7 @@ import { defaultLanguages, toOpenSubtitles, fromOpenSubtitles } from '../src/lib
 import { cleanStyle, cleanPosition } from '../src/lib/settings.js';
 import { findQuotas, fieldNames } from '../src/lib/usage.js';
 import { toSliders, fromSliders } from '../src/lib/position.js';
+import { withTiming } from '../src/lib/timings.js';
 import { cleanAddress, originOf, toResult } from '../src/providers/bazarr.js';
 import { toSubsource, bestTitle } from '../src/providers/subsource.js';
 
@@ -220,4 +221,14 @@ test('Bazarr+', () => {
   const media = { title: 'Dark', season: 1, episode: 3 };
   const ranked = rank([r, toResult(item('Other.Show.S01E03', { subtitle_id: '10' }), ['bg']), toResult(item('Dark.S01E04', { subtitle_id: '11' }), ['bg'])], media, ['bg']);
   assert.deepEqual(ranked.map((x) => [x.name, x.confident]), [['Dark.S01E03.1080p.WEB', true], ['Other.Show.S01E03', false]]);
+});
+
+test('the delay is kept for each subtitle and video length', () => {
+  let all = withTiming({}, 'a', { duration: 7200, offset: 1.5 });
+  all = withTiming(all, 'a', { duration: 7201, offset: 2 }); // the same video
+  all = withTiming(all, 'a', { duration: 6900, offset: -3 }); // another release
+  assert.deepEqual(all, { a: [{ duration: 6900, offset: -3 }, { duration: 7201, offset: 2 }] });
+  for (let i = 0; i < 1000; i++) all = withTiming(all, `b${i}`, { duration: 1, offset: 0 });
+  assert.equal(Object.keys(all).length, 1000);
+  assert.equal(all.a, undefined);
 });

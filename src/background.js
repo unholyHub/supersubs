@@ -1,6 +1,7 @@
 import { identify, looksLikeFilm } from './lib/identify.js';
 import { searchAll, fetchCues, hasKey } from './lib/search.js';
 import { savedKey } from './lib/saved.js';
+import { timingsOf, keepTiming } from './lib/timings.js';
 import { withoutAds } from './lib/ads.js';
 import { widen } from './lib/subtitle.js';
 import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, isExcluded } from './lib/settings.js';
@@ -8,8 +9,8 @@ import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, is
 // API keys live in storage.local. Keep web pages' content scripts out of it.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved };
-const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'playback', 'mayFocus'];
+const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed };
+const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus'];
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = Object.hasOwn(handlers, message?.type) ? handlers[message.type] : null;
@@ -101,7 +102,7 @@ async function apply({ tabId, result: wanted, media, auto }) {
     try { cues = await cachedCues(result, media, settings); break; } catch (e) { problem ||= e; }
   }
   if (!cues) throw problem;
-  return show(tabId, withVideo, settings, cues, result);
+  return show(tabId, withVideo, settings, cues, result, savedKey(result, media));
 }
 
 /** A file from the user's computer. The menu has already read it. */
@@ -110,7 +111,7 @@ async function openFile({ tabId, cues, id, language }) {
   const { withVideo, url } = await readTab(tabId);
   if (isExcluded(siteOf(url), settings.excludedSites)) throw new Error('SuperSubs is turned off on this site.');
   if (!withVideo) throw new Error('There is no video on this page yet. Start it, then try again.');
-  return show(tabId, withVideo, settings, cues, { id, language });
+  return show(tabId, withVideo, settings, cues, { id, language }, savedKey({ id }));
 }
 
 /** Only opens the site's own search page. What is typed there is up to the user. */
@@ -119,15 +120,16 @@ async function openSite() {
   return {};
 }
 
-async function show(tabId, withVideo, settings, cues, result) {
+async function show(tabId, withVideo, settings, cues, result, key) {
   const answer = await chrome.tabs.sendMessage(tabId, {
     type: 'show', cues: (settings.hideAds ? withoutAds(cues) : cues).map((c) => ({ ...c, text: widen(c.text) })), id: result.id, language: result.language, label: 'SuperSubs',
-    style: settings.style, position: settings.position, autoTiming: settings.autoTiming
+    style: settings.style, position: settings.position, autoTiming: settings.autoTiming,
+    key, timings: await timingsOf(key)
   }, { frameId: withVideo.frameId });
   if (!answer?.ok) throw new Error('The player did not accept the subtitles.');
-  const key = `tab:${tabId}`;
-  const { [key]: last } = await chrome.storage.session.get(key);
-  if (last) await chrome.storage.session.set({ [key]: { ...last, used: true } });
+  const tab = `tab:${tabId}`;
+  const { [tab]: last } = await chrome.storage.session.get(tab);
+  if (last) await chrome.storage.session.set({ [tab]: { ...last, used: true } });
   return { applied: answer.applied };
 }
 
@@ -158,6 +160,12 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 async function moved({ position }) {
   const clean = cleanPosition(position);
   if (clean) await saveSettings({ position: clean });
+  return {};
+}
+
+/** The delay of a subtitle was set or found. Use it again the next time. */
+async function timed({ key, duration, offset }) {
+  if (typeof key === 'string' && Number.isFinite(duration) && Number.isFinite(offset)) await keepTiming(key, { duration, offset });
   return {};
 }
 

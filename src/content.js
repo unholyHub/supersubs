@@ -157,7 +157,14 @@
       const moved = state === 'done' && Math.abs(offset - from) >= 0.4;
       s.timing = { state, byHand, moved, from };
       if (moved) { s.offset = offset; draw(s, video); }
+      if (state === 'done') keepTiming(video, s);
     });
+  }
+  const lengthOf = (video) => (Number.isFinite(video.duration) ? Math.round(video.duration) : 0);
+
+  /** The delay is right now. Remember it for this subtitle and this length of video. */
+  function keepTiming(video, s) {
+    if (chrome.runtime?.id) chrome.runtime.sendMessage({ type: 'timed', key: s.key, duration: lengthOf(video), offset: s.offset }).catch(() => {});
   }
   function stopTiming(s) {
     s.listener?.stop();
@@ -184,8 +191,9 @@
     }
     s.track = s.tracks[message.language];
     s.track.mode = 'hidden'; // cues are only readable while a track is not disabled
+    const before = message.timings.find((t) => Math.abs(t.duration - lengthOf(video)) < 2);
     Object.assign(s, {
-      cues: message.cues, offset: 0, id: message.id, language: message.language,
+      cues: message.cues, offset: before?.offset || 0, key: message.key, id: message.id, language: message.language,
       src: video.currentSrc, duration: video.duration, style: message.style, position: message.position
     });
     draw(s, video);
@@ -194,7 +202,8 @@
     }
     s.track.mode = 'showing';
     s.autoTiming = message.autoTiming;
-    if (s.autoTiming) checkTiming(video, s, false);
+    if (before) s.timing = { state: 'saved' };
+    else if (s.autoTiming) checkTiming(video, s, false);
     return { ok: true, applied: applied(video) };
   }
 
@@ -227,7 +236,9 @@
       case 'offset': reply(change((s, video) => {
         stopTiming(s); // the user's own choice wins
         s.offset = message.offset;
+        s.timing = { state: 'kept' };
         draw(s, video);
+        keepTiming(video, s);
       })); break;
       case 'timing': reply(change((s, video) => { if (message.start) checkTiming(video, s, true); })); break;
       case 'style': reply(change((s, video) => {

@@ -142,6 +142,8 @@ function renderTiming() {
   const quiet = 'Use −0.5 s and +0.5 s instead.';
   $('timing').textContent = !t ? '' : {
     listening: `Comparing the subtitles with the voices. Keep watching, it usually takes one to two minutes of talking.${t.heard ? ` Listened for ${t.heard} s.` : ''}`,
+    saved: 'Using the timing from last time.',
+    kept: 'Saved for this subtitle.',
     done: t.moved ? `Moved the subtitles ${seconds(by)} ${by > 0 ? 'later' : 'earlier'} to match.` : 'The subtitles are in time.',
     unsure: `Could not find the delay with certainty, so nothing was changed. These subtitles may be for another version. ${quiet}`,
     silent: `SuperSubs cannot hear any sound in this video. ${quiet}`,

@@ -71,7 +71,7 @@ $('addSite').addEventListener('click', async () => {
   $('site').value = '';
   renderSites();
 });
-for (const id of ['playerButton', 'autoSearch', 'applyBest', 'automatic', 'autoTiming', 'smooth', 'anyLayout', 'keepBright', 'hideAds']) {
+for (const id of ['playerButton', 'autoSearch', 'applyBest', 'automatic', 'autoTiming', 'smooth', 'anyLayout', 'keepBright', 'blockPopups', 'hideAds']) {
   $(id).checked = settings[id];
   $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
 }

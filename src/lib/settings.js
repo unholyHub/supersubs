@@ -11,6 +11,7 @@ const DEFAULTS = {
   smooth: true,           // load further ahead and get stuck videos going
   anyLayout: true,        // player shortcuts work on non-Latin keyboard layouts
   keepBright: true,       // do not let the player's shade darken our subtitles
+  blockPopups: true,      // no pop-ups or new tabs from a click on the player
   hideAds: true,          // leave out advertising lines inside subtitle files
   minMinutes: 10,
   style: null,            // see STYLE below

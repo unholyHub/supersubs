@@ -9,8 +9,8 @@ import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, is
 // API keys live in storage.local. Keep web pages' content scripts out of it.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, unlockSound, soundMoved, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed };
-const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus', 'soundMoved'];
+const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, unlockSound, soundMoved, popups, playerClick, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed };
+const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus', 'soundMoved', 'popups', 'playerClick'];
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = Object.hasOwn(handlers, message?.type) ? handlers[message.type] : null;
@@ -261,6 +261,31 @@ async function unlockSound({ tabId }) {
 async function soundMoved(_message, sender) { return unlockSound({ tabId: sender.tab.id }); }
 function lockSound(tabId) { return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId] }); }
 
+/** Whether clicks on a player may open tabs on this site. See popups.js. */
+async function popups(_message, sender) {
+  return { block: await blocksPopups(sender.tab.id) };
+}
+async function blocksPopups(tabId) {
+  const settings = await getSettings();
+  const top = await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null);
+  return settings.blockPopups && !isExcluded(siteOf(top?.url), settings.excludedSites);
+}
+
+// popups.js stops most of them before they open. This closes those that found another way.
+const clicks = new Map(); // tab -> when its player was last clicked, if that was the last click there
+async function playerClick({ player }, sender) {
+  if (player) clicks.set(sender.tab.id, Date.now()); else clicks.delete(sender.tab.id);
+  return {};
+}
+const MAY_OPEN = /(^|\.)(accounts\.google\.com|appleid\.apple\.com|facebook\.com|twitter\.com|x\.com|t\.me|telegram\.me|wa\.me|whatsapp\.com|reddit\.com|pinterest\.com|youtube\.com|vimeo\.com|discord\.com|paypal\.com)$/;
+chrome.webNavigation.onCreatedNavigationTarget.addListener(async ({ sourceTabId, tabId, url }) => {
+  if (!(Date.now() - clicks.get(sourceTabId) < 5000)) return;
+  try { if (MAY_OPEN.test(new URL(url).hostname)) return; } catch { /* no address yet */ }
+  if (!await blocksPopups(sourceTabId)) return;
+  await chrome.tabs.remove(tabId).catch(() => {});
+  await chrome.tabs.update(sourceTabId, { active: true }).catch(() => {});
+});
+
 /** A content script asks what it may do for this video besides subtitles. */
 async function playback(_message, sender) {
   const settings = await getSettings();
@@ -310,4 +335,4 @@ async function videoStarted({ duration }, sender) {
   return { count: results.filter((r) => !settings.hidden.includes(r.id)).length };
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => { chrome.storage.session.remove(`tab:${tabId}`); lockSound(tabId); });
+chrome.tabs.onRemoved.addListener((tabId) => { clicks.delete(tabId); chrome.storage.session.remove(`tab:${tabId}`); lockSound(tabId); });

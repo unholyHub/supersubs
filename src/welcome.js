@@ -99,7 +99,12 @@ function picture(number) {
   const alt = PICTURES[service.id]?.[number];
   if (!alt) return '';
   const src = `guide/${service.id}-${number}.webp`;
-  const link = Object.assign(document.createElement('a'), { className: 'picture', href: src, target: '_blank', title: 'Open the full picture' });
+  const link = Object.assign(document.createElement('a'), { className: 'picture', href: src, title: 'Show larger' });
+  link.addEventListener('click', (e) => {
+    e.preventDefault();
+    Object.assign($('largeImage'), { src, alt });
+    $('large').showModal(); // Esc closes it, and the focus goes back to the small picture
+  });
   link.append(Object.assign(document.createElement('img'), { src, alt }));
   return link;
 }
@@ -197,6 +202,8 @@ for (const id of ['key', 'address']) {
   $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
   $(id).addEventListener('input', () => { if (!checking) say(''); });
 }
+// A click anywhere closes it, the dark area around the picture included.
+$('large').addEventListener('click', () => $('large').close());
 $('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 // Settings may be open next to this page.

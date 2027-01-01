@@ -55,7 +55,7 @@
   <p><a href="welcome.html">Step-by-step guide to getting a free key</a></p>
   <p class="dim">Add at least one. All of them are searched together, and OpenSubtitles is used last because its free downloads run out first. Keys and passwords are saved in this browser profile, unencrypted, and sent only to the service they belong to.</p>
   <label class="check"><input type="checkbox" id="consent"> I agree to send searches to the sources I add</label>
-  <p class="dim">To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts. Nothing goes to the developer of SuperSubs. Without this, SuperSubs does not search.</p>
+  <p class="dim">To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles or your own Bazarr+ server). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts. Nothing goes to the developer of SuperSubs. Without this, SuperSubs does not search.</p>
   <fieldset id="sources">
   <h3>SubDL</h3>
   <label>API key <input id="subdlKey" type="password" autocomplete="off"></label>
@@ -75,6 +75,14 @@
   <label>Password <input id="opensubtitlesPassword" type="password" autocomplete="off"></label>
   <div class="test"><button type="button" data-test="opensubtitles">Test OpenSubtitles</button><span id="test-opensubtitles" role="status"></span></div>
   <div class="usage" id="usage-opensubtitles" role="status"></div>
+  <h3>Bazarr+ <span class="dim">(optional)</span></h3>
+  <p class="dim">Only for people who run their own <a href="https://github.com/LavX/bazarr" target="_blank" rel="noreferrer">Bazarr+</a> server. SuperSubs asks it to search all the subtitle providers you set up there, which also get the name of what you watch. A search can take up to 20 seconds.</p>
+  <p class="dim">Use a key from its Distribution Hub. The one under Settings &gt; General in Bazarr+ does not work here.</p>
+  <p><a href="welcome.html#bazarr">Step-by-step guide to setting up Bazarr+</a></p>
+  <label>Address <input id="bazarrUrl" autocomplete="off" spellcheck="false" placeholder="http://localhost:6767"></label>
+  <label>API key <input id="bazarrKey" type="password" autocomplete="off"></label>
+  <p class="dim">Use an https address if the server is outside your home network. Otherwise others could read your key on the way.</p>
+  <div class="test"><button type="button" data-test="bazarr">Test Bazarr+</button><span id="test-bazarr" role="status"></span></div>
   </fieldset>
 </section>
 <section>

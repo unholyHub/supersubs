@@ -1,7 +1,7 @@
 /** fetch with a timeout, and errors that can be shown to the user. */
-export async function request(provider, url, init = {}) {
+export async function request(provider, url, { timeout = 15000, ...init } = {}) {
   try {
-    return await fetch(url, { ...init, credentials: 'omit', signal: AbortSignal.timeout(15000) });
+    return await fetch(url, { ...init, credentials: 'omit', signal: AbortSignal.timeout(timeout) });
   } catch (e) {
     throw new Error(e.name === 'TimeoutError' ? `${provider} took too long to answer.` : `${provider} could not be reached.`);
   }

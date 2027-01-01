@@ -2,11 +2,12 @@
 import * as opensubtitles from '../providers/opensubtitles.js';
 import * as subdl from '../providers/subdl.js';
 import * as subsource from '../providers/subsource.js';
+import * as bazarr from '../providers/bazarr.js';
 import { overlap, words } from './identify.js';
 import { decode, parseSubtitle } from './subtitle.js';
 import { openArchive } from './archive.js';
 
-export const PROVIDERS = [subdl, subsource, opensubtitles];
+export const PROVIDERS = [subdl, subsource, bazarr, opensubtitles];
 export const hasKey = (settings) => PROVIDERS.some((p) => p.configured(settings));
 const SOURCE_WORDS = ['web', 'webdl', 'webrip', 'bluray', 'brrip', 'bdrip', 'hdtv', 'dvdrip', 'hdcam', 'cam', 'telesync'];
 

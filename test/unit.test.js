@@ -10,6 +10,7 @@ import { defaultLanguages, toOpenSubtitles, fromOpenSubtitles } from '../src/lib
 import { cleanStyle, cleanPosition } from '../src/lib/settings.js';
 import { findQuotas, fieldNames } from '../src/lib/usage.js';
 import { toSliders, fromSliders } from '../src/lib/position.js';
+import { cleanAddress, originOf, toResult } from '../src/providers/bazarr.js';
 import { toSubsource, bestTitle } from '../src/providers/subsource.js';
 
 const p = (s, h) => { const { title, year, season, episode } = parseTitle(s, h); return [title, year, season, episode]; };
@@ -203,4 +204,19 @@ test('RAR archives', async (t) => {
   assert.deepEqual([cues.length, cues[0].text, name, language], [3, 'Здравей от четвърти епизод 0', 'Dark.S01E04.srt', 'bg']);
   await assert.rejects(readLocal(new File([bytes], 'Dark.rar'), { season: 1, episode: 9 }, ['bg']), /does not include this episode/);
   await assert.rejects(readLocal(new File([bytes.subarray(0, 150)], 'Dark.rar'), {}, ['bg']), /damaged/);
+});
+
+test('Bazarr+', () => {
+  assert.deepEqual(['192.168.1.5:6767/', ' https://subs.example.com/bazarr/api/v1/ ', 'localhost:6767', 'ftp://x', 'http://a:b@x', ''].map(cleanAddress),
+    ['http://192.168.1.5:6767', 'https://subs.example.com/bazarr', 'http://localhost:6767', null, null, null]);
+  assert.equal(originOf('localhost:6767'), 'http://localhost/*');
+  const item = (release, more = {}) => ({ attributes: { language: 'bg', subtitle_id: '9', release, uploader: { name: 'subdl:pesho' }, files: [{ file_id: 1 }], feature_details: { title: 'Dark' }, ...more } });
+  const r = toResult(item('Dark.S01E03.1080p.WEB'), ['bg']);
+  assert.deepEqual([r.id, r.via, r.season, r.episode], ['bazarr:subdl:9', 'subdl', 1, 3]);
+  assert.equal(toResult(item('x', { language: 'pt-BR' }), ['en', 'pt-br']).language, 'pt-br');
+  assert.equal(toResult(item('x', { foreign_parts_only: true }), ['bg']), null);
+  // Its title repeats the question, so another film must not pass for a sure match.
+  const media = { title: 'Dark', season: 1, episode: 3 };
+  const ranked = rank([r, toResult(item('Other.Show.S01E03', { subtitle_id: '10' }), ['bg']), toResult(item('Dark.S01E04', { subtitle_id: '11' }), ['bg'])], media, ['bg']);
+  assert.deepEqual(ranked.map((x) => [x.name, x.confident]), [['Dark.S01E03.1080p.WEB', true], ['Other.Show.S01E03', false]]);
 });

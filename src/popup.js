@@ -79,7 +79,7 @@ function render() {
   const wanted = readForm();
   $('results').replaceChildren(...results.map((r) => {
     const name = Object.assign(document.createElement('span'), { className: 'name', textContent: r.name || r.title });
-    const notes = [PROVIDERS.find((p) => p.id === r.provider)?.name];
+    const notes = [[PROVIDERS.find((p) => p.id === r.provider)?.name, r.via && `(${r.via})`].filter(Boolean).join(' ')];
     if (r.hashMatch) notes.push('exact file match');
     if (r.part) notes.push(`part ${r.part} of the movie only`);
     if (r.fullSeason) notes.push('season pack');

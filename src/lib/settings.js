@@ -17,7 +17,8 @@ const DEFAULTS = {
   position: null,         // where the user dragged the subtitles to, or null
   excludedSites: [],
   opensubtitlesKey: '', opensubtitlesUser: '', opensubtitlesPassword: '',
-  subdlKey: '', subsourceKey: ''
+  subdlKey: '', subsourceKey: '',
+  bazarrUrl: '', bazarrKey: ''   // the user's own Bazarr+ server
 };
 
 export const STYLE = { size: 100, color: '#ffffff', font: 'sans', bold: false, edge: 'shadow', background: '#000000', opacity: 60 };

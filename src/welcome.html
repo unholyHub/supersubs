@@ -10,7 +10,7 @@
 <p id="intro">SuperSubs finds subtitles on other websites. They ask each person for a free account and a personal code, called an <strong>API key</strong>. You do this once, and one key is enough.</p>
 <section id="step-agree">
   <h2><span class="number">1</span> Allow searching</h2>
-  <p>To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts.</p>
+  <p>To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles or your own Bazarr+ server). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts.</p>
   <p>Nothing goes to the developer of SuperSubs. You can change your mind in Settings.</p>
   <button id="agree" class="main" type="button">I agree</button>
   <p class="done" id="agreed" hidden>You agreed.</p>
@@ -21,6 +21,11 @@
   <fieldset id="keys">
     <div id="services" role="group" aria-label="Subtitle service"></div>
     <ol id="how"></ol>
+    <div id="server" hidden>
+      <label for="address">Address of your Bazarr+</label>
+      <input id="address" autocomplete="off" spellcheck="false">
+      <p class="dim">Keep this if Bazarr+ runs on this computer. If it runs on another one, leave out <code>127.0.0.1:</code> in the command of step 2, set the login of step 4 right away, and type that computer's address here. In both cases, Chrome asks you to allow the address when you check the key.</p>
+    </div>
     <label for="key">Paste your key here</label>
     <div class="row"><input id="key" autocomplete="off" spellcheck="false"><button id="save" class="main" type="button">Check and save</button></div>
     <p id="result" role="status"></p>

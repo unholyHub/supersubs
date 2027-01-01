@@ -177,7 +177,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 });
 chrome.runtime.onStartup.addListener(remind);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && ['consent', 'subdlKey', 'subsourceKey', 'opensubtitlesKey'].some((name) => changes[name])) remind();
+  if (area === 'local' && ['consent', 'subdlKey', 'subsourceKey', 'opensubtitlesKey', 'bazarrUrl', 'bazarrKey'].some((name) => changes[name])) remind();
 });
 
 async function openSettings() {

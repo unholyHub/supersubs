@@ -3,6 +3,7 @@ import { flag } from './lib/flags.js';
 import { LANGUAGES, languageName } from './lib/languages.js';
 import { toSliders, fromSliders, followPosition } from './lib/position.js';
 import { PROVIDERS, hasKey } from './lib/search.js';
+import { cleanAddress, originOf } from './providers/bazarr.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = await getSettings();
@@ -76,10 +77,19 @@ for (const id of ['playerButton', 'autoSearch', 'applyBest', 'automatic', 'autoT
 }
 $('minMinutes').value = settings.minMinutes;
 $('minMinutes').addEventListener('change', () => save({ minMinutes: Math.max(0, Number($('minMinutes').value) || 0) }));
-for (const id of ['subdlKey', 'subsourceKey', 'opensubtitlesKey', 'opensubtitlesUser', 'opensubtitlesPassword']) {
+for (const id of ['subdlKey', 'subsourceKey', 'opensubtitlesKey', 'opensubtitlesUser', 'opensubtitlesPassword', 'bazarrKey']) {
   $(id).value = settings[id];
   $(id).addEventListener('change', () => save({ [id]: id.endsWith('Password') ? $(id).value : $(id).value.trim() }));
 }
+$('bazarrUrl').value = settings.bazarrUrl;
+$('bazarrUrl').addEventListener('change', async () => {
+  const typed = $('bazarrUrl').value.trim();
+  const old = originOf(settings.bazarrUrl);
+  await save({ bazarrUrl: cleanAddress(typed) || typed });
+  $('bazarrUrl').value = settings.bazarrUrl;
+  // Chrome should not keep allowing an address that is no longer used.
+  if (old && old !== originOf(settings.bazarrUrl)) chrome.permissions.remove({ origins: [old] }).catch(() => {});
+});
 // Position, with a sample that is laid out the way appearance.js does it on a video.
 const FONTS = { sans: 'Arial, Helvetica, sans-serif', serif: 'Georgia, serif', mono: 'Consolas, monospace' };
 function drawSample() {
@@ -136,7 +146,7 @@ $('clearSaved').addEventListener('click', async () => { await caches.delete(CACH
 countSaved();
 
 const typedKeys = () => ({
-  ...Object.fromEntries(['subdlKey', 'subsourceKey', 'opensubtitlesKey', 'opensubtitlesUser'].map((id) => [id, $(id).value.trim()])),
+  ...Object.fromEntries(['subdlKey', 'subsourceKey', 'opensubtitlesKey', 'opensubtitlesUser', 'bazarrUrl', 'bazarrKey'].map((id) => [id, $(id).value.trim()])),
   opensubtitlesPassword: $('opensubtitlesPassword').value
 });
 
@@ -156,6 +166,7 @@ function usageRow({ what, left, limit, resets }) {
 }
 
 async function showUsage(provider) {
+  if (!provider.usage) return;
   const box = $(`usage-${provider.id}`);
   const keys = typedKeys();
   const note = (text, kind) => Object.assign(document.createElement('p'), { textContent: text, className: kind });
@@ -188,6 +199,13 @@ for (const button of document.querySelectorAll('[data-test]')) {
   button.addEventListener('click', async () => {
     // Test what is in the boxes now, even if it is not saved yet.
     const typed = typedKeys();
+    if (provider.id === 'bazarr') {
+      const origin = originOf(typed.bazarrUrl);
+      if (!origin) return show('Type the address of your server first, such as http://localhost:6767.', 'bad');
+      if (!typed.bazarrKey) return show('Paste a key first.', 'bad');
+      // Chrome asks the user. It only does so straight after a click, so nothing may come before this.
+      if (!await chrome.permissions.request({ origins: [origin] })) return show('Chrome needs your permission to reach that address.', 'bad');
+    }
     if (!provider.configured(typed)) return show('Paste a key first.', 'bad');
     button.disabled = true;
     show('Testing…');
@@ -195,7 +213,7 @@ for (const button of document.querySelectorAll('[data-test]')) {
     button.disabled = false;
   });
   // An old result says nothing about a changed key.
-  for (const input of document.querySelectorAll(`[id^="${provider.id}"]`)) input.addEventListener('input', () => { show(''); $(`usage-${provider.id}`).replaceChildren(); });
+  for (const input of document.querySelectorAll(`[id^="${provider.id}"]`)) input.addEventListener('input', () => { show(''); $(`usage-${provider.id}`)?.replaceChildren(); });
   showUsage(provider);
 }
 // Coming back to this tab after watching something should show fresh numbers.
@@ -206,7 +224,7 @@ $('guide').addEventListener('click', () => { location.href = 'welcome.html'; });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   // A key may also arrive from the guide in another tab.
-  for (const id of ['subdlKey', 'subsourceKey', 'opensubtitlesKey']) {
+  for (const id of ['subdlKey', 'subsourceKey', 'opensubtitlesKey', 'bazarrUrl', 'bazarrKey']) {
     if (!changes[id] || changes[id].newValue === settings[id]) continue;
     settings[id] = changes[id].newValue || '';
     $(id).value = settings[id];

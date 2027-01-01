@@ -8,10 +8,16 @@ button.main:hover:enabled { border-color:#163f7d; background:linear-gradient(#7f
 #services { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
 #services button { padding:9px 6px; line-height:1.3; } #services small { display:block; font-weight:400; color:var(--dim); }
 #services button[aria-pressed=true] { border-color:#1f58ab; background:#e3eefc; box-shadow:inset 0 0 0 1px #1f58ab, inset 0 2px 4px rgba(0,0,0,.12); }
+#services button:nth-child(4) { grid-column:1 / -1; }
 #how { list-style:none; counter-reset:how; margin:0 0 16px; }
 #how li { counter-increment:how; align-items:baseline; gap:10px; padding:9px 12px; }
 #how li::before { content:counter(how); flex:none; width:14px; font-weight:700; color:var(--accent); }
-label[for=key] { display:block; margin:0 0 4px; font-weight:600; }
+label[for=key], label[for=address] { display:block; margin:0 0 4px; font-weight:600; }
 #key { font-family:Consolas, monospace; } .row { margin-top:0; }
 #result { min-height:21px; margin:8px 0 0; font-weight:600; }
 #watch img { border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,.4); margin:2px 0 6px; }
+#server p { margin:6px 0 14px; } #address { width:100%; box-sizing:border-box; font-family:Consolas, monospace; }
+#how li > span { flex:1; min-width:0; }
+.command { display:flex; align-items:center; gap:8px; margin-top:7px; }
+.command code { flex:1; min-width:0; padding:7px 9px; border:1px solid #c3c8d1; border-radius:4px; background:#f6f7f9; font:12.5px/1.45 Consolas, monospace; overflow-wrap:anywhere; user-select:all; }
+.command button { flex:none; padding:5px 12px; }

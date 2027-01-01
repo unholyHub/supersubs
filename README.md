@@ -23,7 +23,7 @@ Chrome extension that finds subtitles in your language and shows them inside a s
 
 `src/shade.js` keeps the player's hover shade from darkening the subtitles.
 
-`src/welcome.html` is the guide that opens after installing. It leads to the first free key.
+`src/welcome.html` is the guide that opens after installing. It leads to the first free key, and has the steps for setting up a Bazarr+ server.
 
 `src/lib/local.js` opens a subtitle file from the computer. `src/vendor/unrar` unpacks RAR files (see its LICENSE.txt).
 
@@ -37,6 +37,8 @@ There is no build step. `npm test` runs the unit tests (Node 22 or newer).
 2. `src/lib/identify.js` turns that into a title, year, season and episode.
 3. `src/lib/search.js` asks every service in `src/providers` at once and ranks the results by language order, then fit.
 4. The chosen file is unpacked, decoded and added to the `<video>` element as a text track, which the browser draws.
+
+`src/providers/bazarr.js` talks to the user's own Bazarr+ server (version 2.2 or newer, Distribution Hub turned on). Chrome asks the user to allow that one address when they click the test button.
 
 A new service is one file in `src/providers` with `id`, `name`, `configured`, `search` and `download`.
 

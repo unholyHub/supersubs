@@ -20,7 +20,7 @@ main{max-width:720px;margin:0 auto;padding:48px 20px 80px}h1{font-size:36px;line
 <li>for OpenSubtitles only: a fingerprint of the video file, if the page plays a plain file, and your OpenSubtitles user name and password if you entered them</li>
 <li>which subtitle file you want, when one is downloaded</li>
 </ul>
-<p>The services are <a href="https://subdl.com">SubDL</a>, <a href="https://subsource.net">SubSource</a> and <a href="https://www.opensubtitles.com">OpenSubtitles</a>. Like any website, they also see your IP address. What they do with this is covered by their own privacy policies. All of it is sent over an encrypted connection (HTTPS).</p>
+<p>The services are <a href="https://subdl.com">SubDL</a>, <a href="https://subsource.net">SubSource</a> and <a href="https://www.opensubtitles.com">OpenSubtitles</a>. If you run your own <a href="https://github.com/LavX/bazarr">Bazarr+</a> server and enter its address, it gets the same details and passes them on to the subtitle providers you set up in it. Like any website, they also see your IP address. What they do with this is covered by their own privacy policies. All of it is sent over an encrypted connection (HTTPS), except to your own Bazarr+ server if you enter an address that starts with http.</p>
 <p>The address of the page you are on is not sent to them.</p>
 
 <h2>What SuperSubs reads on a page</h2>
@@ -29,7 +29,7 @@ main{max-width:720px;margin:0 auto;padding:48px 20px 80px}h1{font-size:36px;line
 <h2>What is kept in your browser</h2>
 <ul>
 <li>your settings, including the sites you turned SuperSubs off on</li>
-<li>your keys, and your OpenSubtitles user name and password if you entered them. Chrome stores these without extra encryption, so use a password that you do not use elsewhere</li>
+<li>your keys, the address of your Bazarr+ server if you entered one, and your OpenSubtitles user name and password if you entered them. Chrome stores these without extra encryption, so use a password that you do not use elsewhere</li>
 <li>up to 200 subtitles that you have used</li>
 <li>how many searches or downloads you have left today</li>
 <li>until you close the tab or the browser: the last search in each tab, with the page's address and title</li>

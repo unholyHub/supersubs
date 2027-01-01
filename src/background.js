@@ -1,6 +1,6 @@
 import { identify, looksLikeFilm } from './lib/identify.js';
 import { searchAll, fetchCues, hasKey } from './lib/search.js';
-import { savedKey } from './lib/saved.js';
+import { savedKey, pickOf, keepPick } from './lib/saved.js';
 import { timingsOf, keepTiming } from './lib/timings.js';
 import { withoutAds } from './lib/ads.js';
 import { widen } from './lib/subtitle.js';
@@ -39,8 +39,12 @@ async function readTab(tabId) {
   return { top, withVideo, url: frames.find((f) => f.frameId === 0)?.url || '' };
 }
 
-/** The one to use without asking: the first sure match that the user has not hidden. */
-const bestOf = (results, { hidden }) => results.find((r) => r.confident && !hidden.includes(r.id)) || null;
+/** The one to use without asking: what the user picked for this before, or else the first sure match. Never a hidden one. */
+async function bestOf(results, { hidden }, media) {
+  const shown = results.filter((r) => !hidden.includes(r.id));
+  const picked = await pickOf(media);
+  return shown.find((r) => r.id === picked) || shown.find((r) => r.confident) || null;
+}
 
 async function detect({ tabId }) {
   const settings = await getSettings();
@@ -63,7 +67,7 @@ async function detect({ tabId }) {
     media,
     style: settings.style,
     position: settings.position,
-    last: last && last.url === url && last.pageTitle === top?.page.documentTitle ? { ...last, bestId: bestOf(last.results, settings)?.id || null } : null
+    last: last && last.url === url && last.pageTitle === top?.page.documentTitle ? { ...last, bestId: (await bestOf(last.results, settings, last.media))?.id || null } : null
   };
 }
 
@@ -78,7 +82,7 @@ async function search({ tabId, media }) {
     full.movieHash = await chrome.tabs.sendMessage(tabId, { type: 'hash' }, { frameId: withVideo.frameId }).catch(() => null);
   }
   const answer = await searchAll(full, settings);
-  const best = bestOf(answer.results, settings);
+  const best = await bestOf(answer.results, settings, media);
   const last = { url, pageTitle: top?.page.documentTitle, media: full, ...answer, results: answer.results.slice(0, 100), bestId: best?.id || null };
   if (!answer.needsSetup) await chrome.storage.session.set({ [`tab:${tabId}`]: last });
   return last;
@@ -102,7 +106,9 @@ async function apply({ tabId, result: wanted, media, auto }) {
     try { cues = await cachedCues(result, media, settings); break; } catch (e) { problem ||= e; }
   }
   if (!cues) throw problem;
-  return show(tabId, withVideo, settings, cues, result, savedKey(result, media));
+  const shown = await show(tabId, withVideo, settings, cues, result, savedKey(result, media));
+  if (!auto) await keepPick(media, result.id);
+  return shown;
 }
 
 /** A file from the user's computer. The menu has already read it. */
@@ -164,8 +170,8 @@ async function moved({ position }) {
 }
 
 /** The delay of a subtitle was set or found. Use it again the next time. */
-async function timed({ key, duration, offset }) {
-  if (typeof key === 'string' && Number.isFinite(duration) && Number.isFinite(offset)) await keepTiming(key, { duration, offset });
+async function timed({ key, duration, offset, hand }) {
+  if (typeof key === 'string' && Number.isFinite(duration) && Number.isFinite(offset)) await keepTiming(key, { duration, offset, hand: Boolean(hand) });
   return {};
 }
 

@@ -7,12 +7,12 @@ let queue = Promise.resolve();
 
 const read = async () => (await chrome.storage.local.get(NAME))[NAME] || {};
 
-/** [{ duration, offset }], newest first. */
+/** [{ duration, offset, hand }], newest first. hand: the user set it, so no check may change it. */
 export const timingsOf = async (key) => (await read())[key] || [];
 
 /** One at a time, since quick clicks on −0.5 s and +0.5 s arrive close together. */
-export function keepTiming(key, { duration, offset }) {
-  const job = queue.then(async () => chrome.storage.local.set({ [NAME]: withTiming(await read(), key, { duration, offset }) }));
+export function keepTiming(key, timing) {
+  const job = queue.then(async () => chrome.storage.local.set({ [NAME]: withTiming(await read(), key, timing) }));
   queue = job.catch(() => {});
   return job;
 }

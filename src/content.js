@@ -163,8 +163,19 @@
   const lengthOf = (video) => (Number.isFinite(video.duration) ? Math.round(video.duration) : 0);
 
   /** The delay is right now. Remember it for this subtitle and this length of video. */
-  function keepTiming(video, s) {
-    if (chrome.runtime?.id) chrome.runtime.sendMessage({ type: 'timed', key: s.key, duration: lengthOf(video), offset: s.offset }).catch(() => {});
+  function keepTiming(video, s, hand = false) {
+    if (chrome.runtime?.id) chrome.runtime.sendMessage({ type: 'timed', key: s.key, duration: lengthOf(video), offset: s.offset, hand }).catch(() => {});
+  }
+  /**
+   * The delay from last time. The length of a stream can change a little from one load to the next,
+   * or not be known yet, so a near match is used as well. sure: there is no need to check it again.
+   */
+  function timingFrom(timings, video) {
+    const length = lengthOf(video);
+    const away = (t) => (length ? Math.abs(t.duration - length) : 0);
+    const [nearest] = [...timings].sort((a, b) => away(a) - away(b));
+    if (!nearest || away(nearest) > 15) return null;
+    return { offset: nearest.offset, sure: nearest.hand || (length > 0 && away(nearest) < 2) };
   }
   function stopTiming(s) {
     s.listener?.stop();
@@ -191,7 +202,7 @@
     }
     s.track = s.tracks[message.language];
     s.track.mode = 'hidden'; // cues are only readable while a track is not disabled
-    const before = message.timings.find((t) => Math.abs(t.duration - lengthOf(video)) < 2);
+    const before = timingFrom(message.timings, video);
     Object.assign(s, {
       cues: message.cues, offset: before?.offset || 0, key: message.key, id: message.id, language: message.language,
       src: video.currentSrc, duration: video.duration, style: message.style, position: message.position
@@ -202,7 +213,7 @@
     }
     s.track.mode = 'showing';
     s.autoTiming = message.autoTiming;
-    if (before) s.timing = { state: 'saved' };
+    if (before && (before.sure || !s.autoTiming)) s.timing = { state: 'saved' };
     else if (s.autoTiming) checkTiming(video, s, false);
     return { ok: true, applied: applied(video) };
   }
@@ -238,7 +249,7 @@
         s.offset = message.offset;
         s.timing = { state: 'kept' };
         draw(s, video);
-        keepTiming(video, s);
+        keepTiming(video, s, true);
       })); break;
       case 'timing': reply(change((s, video) => { if (message.start) checkTiming(video, s, true); })); break;
       case 'style': reply(change((s, video) => {

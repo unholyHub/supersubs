@@ -39,13 +39,15 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
     <button type="button"><svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="26" fill="#2f5bea"/><path d="M50 28v44l38-22z" fill="#fff"/><rect x="20" y="84" width="55" height="11" rx="5.5" fill="#fff"/><rect x="81" y="84" width="27" height="11" rx="5.5" fill="#aebffa"/><rect x="34" y="102" width="60" height="11" rx="5.5" fill="#fff"/></svg><i hidden></i></button>`;
     button = root.querySelector('button');
     label();
-    for (const type of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend']) {
-      host.addEventListener(type, (e) => e.stopPropagation()); // or the player would pause
-    }
-    // Our button must not keep the keyboard from the player after a click.
-    button.addEventListener('mousedown', (e) => e.preventDefault());
     for (const type of ['keydown', 'keyup']) host.addEventListener(type, (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
-    button.addEventListener('click', (e) => { if (e.isTrusted) toggleMenu(); });
+  }
+
+  // See press.js. Heard here as well, for pages that rewrite themselves and lose its listeners.
+  function ours(e) {
+    if (!host || !e.composedPath().includes(host)) return;
+    e.stopImmediatePropagation();
+    if (e.type === 'mousedown') e.preventDefault(); // the player keeps the keyboard
+    if (e.type === 'click' && e.isTrusted) toggleMenu();
   }
 
   function label() {
@@ -153,6 +155,7 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
     life.abort();
     clearInterval(timer);
     clearTimeout(hideTimer);
+    clearTimeout(restTimer);
     menu?.remove();
     menu = null;
     host?.remove();
@@ -199,10 +202,88 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
 
   /** Many players only hear keys while their own box has the focus. */
   function focusPlayer(video) {
+    const el = keyBox(video);
+    if (!el || holders.has(el)) return window.focus();
+    el.focus({ preventScroll: true });
+    lent = el;
+    watchRest();
+  }
+
+  function keyBox(video) {
     let el = video;
     while (el && !(el.tabIndex >= 0 && el.hasAttribute('tabindex'))) el = el.parentElement;
-    if (el) el.focus({ preventScroll: true });
-    else window.focus();
+    return el;
+  }
+
+  /*
+   * Some players keep their controls on screen for as long as something in them has the focus.
+   * If the controls are still there when the mouse has rested, take back the focus given above.
+   * If that hides them, the player does without it and gets its keys from passKey() instead.
+   */
+  const holders = new WeakSet(); // players that do that
+  const innocent = new WeakSet(); // players whose controls stay for another reason
+  let lent = null; // the player that has the focus because of us
+  let restTimer;
+
+  function controlsShown(video) {
+    const el = host?.isConnected && host.style.position === 'relative' ? host : controls(video)[0]?.el;
+    if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const r = rect(el);
+    const v = rect(video);
+    return r.width > 0 && r.top < Math.min(v.bottom + 60, innerHeight);
+  }
+
+  function watchRest() {
+    clearTimeout(restTimer);
+    if (!lent || innocent.has(lent)) return;
+    restTimer = setTimeout(() => {
+      const el = lent;
+      const video = mainVideo();
+      if (menu || !video || video.paused || !el.matches(':focus') || !controlsShown(video)) return;
+      holders.add(el);
+      el.blur();
+      restTimer = setTimeout(() => {
+        if (video.paused || !controlsShown(video)) return;
+        holders.delete(el);
+        innocent.add(el);
+        if (document.activeElement === document.body) el.focus({ preventScroll: true });
+      }, 4000);
+    }, 5000);
+  }
+
+  function passKey(e) {
+    if (!e.isTrusted || menu || e.ctrlKey || e.altKey || e.metaKey || e.target !== document.body) return;
+    const video = mainVideo();
+    const el = video && keyBox(video);
+    if (!el || !holders.has(el)) return;
+    e.stopImmediatePropagation();
+    const copy = new KeyboardEvent(e.type, {
+      key: e.key, code: e.code, keyCode: e.keyCode, which: e.which, charCode: e.charCode, location: e.location, repeat: e.repeat,
+      shiftKey: e.shiftKey, modifierCapsLock: e.getModifierState('CapsLock'), bubbles: true, cancelable: true, composed: true
+    });
+    if (!el.dispatchEvent(copy)) e.preventDefault();
+  }
+
+  /**
+   * The menu is a page of its own, so the player is not told that the mouse left its control bar
+   * for the menu. It would keep the controls on screen, waiting for that. Tell it.
+   */
+  function leaveBar() {
+    const video = mainVideo();
+    if (!host?.isConnected || !menu || !video) return;
+    const at = { clientX: -1, clientY: -1, relatedTarget: menu, composed: true };
+    const mouse = { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    host.dispatchEvent(new PointerEvent('pointerout', { ...mouse, bubbles: true }));
+    host.dispatchEvent(new MouseEvent('mouseout', { ...at, bubbles: true }));
+    for (let el = host; el && !el.contains(menu) && !el.contains(video); el = el.parentElement) {
+      el.dispatchEvent(new PointerEvent('pointerleave', mouse));
+      el.dispatchEvent(new MouseEvent('mouseleave', at));
+    }
+    // Players decide to hide the controls some time after the last movement over the picture.
+    const v = rect(video);
+    const over = { clientX: v.left + v.width / 2, clientY: v.top + v.height / 2, bubbles: true, composed: true };
+    video.dispatchEvent(new PointerEvent('pointermove', { ...over, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+    video.dispatchEvent(new MouseEvent('mousemove', over));
   }
 
   function sizeMenu() {
@@ -233,12 +314,20 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
   addEventListener('message', (e) => {
     if (!menu || e.source !== menu.contentWindow) return;
     if (e.data?.superSubs === 'close') closeMenu();
+    if (e.data?.superSubs === 'inside') leaveBar();
   });
   document.addEventListener('pointerdown', (e) => { if (menu && e.target !== host) closeMenu(); }, true);
   document.addEventListener('keydown', (e) => { if (menu && e.key === 'Escape') closeMenu(); }, true);
   document.addEventListener('fullscreenchange', () => { closeMenu(); setTimeout(() => place(true), 300); }, { signal: life.signal });
   addEventListener('resize', closeMenu, { signal: life.signal });
-  document.addEventListener('mousemove', () => {
+  globalThis.superSubsPress = ours;
+  for (const type of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend']) {
+    addEventListener(type, ours, { capture: true, signal: life.signal });
+  }
+  for (const type of ['keydown', 'keypress', 'keyup']) addEventListener(type, passKey, { capture: true, signal: life.signal });
+  document.addEventListener('mousemove', (e) => {
+    if (!e.isTrusted) return;
+    watchRest();
     if (Date.now() - lastPlaced < 500) return;
     lastPlaced = Date.now();
     place(true);

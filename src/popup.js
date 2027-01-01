@@ -365,6 +365,7 @@ chrome.storage.onChanged.addListener(async (_changes, area) => {
 if (embedded) {
   document.documentElement.classList.add('embedded');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ superSubs: 'close' }, '*'); });
+  document.documentElement.addEventListener('pointerenter', () => parent.postMessage({ superSubs: 'inside' }, '*'));
 }
 $('earlier').addEventListener('click', () => shift(-0.5));
 $('later').addEventListener('click', () => shift(0.5));

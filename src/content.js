@@ -309,7 +309,7 @@
 
   let hovered = 0;
   document.addEventListener('mousemove', (e) => {
-    if (Date.now() - hovered < 400 || !chrome.runtime?.id) return;
+    if (!e.isTrusted || Date.now() - hovered < 400 || !chrome.runtime?.id) return;
     hovered = Date.now();
     const video = mainVideo();
     if (!video || video.readyState === 0) return;

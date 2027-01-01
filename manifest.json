@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/chrome-manifest.json",
   "manifest_version": 3,
   "name": "SuperSubs",
-  "version": "0.26.0",
+  "version": "0.26.1",
   "description": "Find subtitles in your language and show them inside the video player, on any site.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -56,6 +56,13 @@
       "match_about_blank": true,
       "run_at": "document_end",
       "world": "MAIN"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/press.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start"
     },
     {
       "matches": [

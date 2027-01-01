@@ -336,15 +336,41 @@ async function find() {
 
 // One change at a time, always ending on the newest. The first one also sets up the sound.
 let boosting = false;
+let sound = { state: 'ok' };
+function renderSound() {
+  const ask = sound.state === 'server' && !sound.allowed;
+  $('unlock').hidden = !ask && sound.state !== 'protected' && sound.state !== 'refused';
+  $('allowSound').hidden = !ask;
+  $('boost').disabled = !$('unlock').hidden;
+  const hosts = (sound.origins || []).map((o) => o.split('/')[2]).join(' and ');
+  $('unlockText').textContent = ask
+    ? `Chrome keeps the sound of this video locked, because the file comes from another server. To boost it, Chrome will ask you to allow SuperSubs on ${hosts}. The video then reloads once, at the same spot.`
+    : sound.state === 'protected' ? 'This video is copy protected, so its volume cannot be boosted.' : sound.why || '';
+}
+$('allowSound').addEventListener('click', async () => {
+  const allowed = await chrome.permissions.request({ origins: sound.origins }).catch(() => false);
+  if (!allowed) return say('Without that permission the volume stays as it is.');
+  sound.allowed = true;
+  say('Allowed. Move the slider to make the video louder.');
+  renderSound();
+  $('boost').focus();
+});
+
 async function boost() {
   const text = () => { $('boostText').textContent = `${$('boost').value}%`; };
   text();
   if (boosting) return;
   boosting = true;
   try {
+    if (sound.state === 'server') {
+      say('Getting the sound ready. The video reloads once.');
+      await ask('unlockSound').catch((e) => { sound = { state: 'refused', why: e.message }; renderSound(); throw e; });
+      sound = { state: 'ok' };
+      say('');
+    }
     let sent;
     while (sent !== $('boost').value) { sent = $('boost').value; await ask('volume', { boost: sent / 100 }); }
-  } catch (e) { $('boost').value = 100; text(); say(e.message, true); }
+  } catch (e) { $('boost').value = 100; text(); say(sound.state === 'refused' ? '' : e.message, true); }
   boosting = false;
 }
 $('boost').addEventListener('input', boost);
@@ -428,6 +454,8 @@ async function start() {
   try { now = await ask('detect'); } catch { now = { site: '', media: {}, hasVideo: false }; }
   ({ media, applied } = now);
   saved = await savedKeys();
+  sound = now.sound || sound;
+  renderSound();
   $('volume').hidden = !now.hasVideo || now.excluded;
   $('boost').value = Math.round((now.boost || 1) * 100);
   $('boostText').textContent = `${$('boost').value}%`;

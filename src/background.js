@@ -9,8 +9,8 @@ import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, is
 // API keys live in storage.local. Keep web pages' content scripts out of it.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed };
-const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus'];
+const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, unlockSound, soundMoved, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed };
+const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus', 'soundMoved'];
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = Object.hasOwn(handlers, message?.type) ? handlers[message.type] : null;
@@ -36,6 +36,7 @@ async function readTab(tabId) {
   const top = found.find((f) => f.frameId === 0);
   const withVideo = found.filter((f) => f.video).sort((a, b) => b.video.weight - a.video.weight)[0];
   // Frame addresses are readable here without asking for access to every tab.
+  if (withVideo) withVideo.url = frames.find((f) => f.frameId === withVideo.frameId)?.url;
   return { top, withVideo, url: frames.find((f) => f.frameId === 0)?.url || '' };
 }
 
@@ -64,6 +65,7 @@ async function detect({ tabId }) {
     hasVideo: Boolean(withVideo),
     applied: withVideo?.video.applied || null,
     boost: withVideo?.video.boost || 1,
+    sound: await soundOf(withVideo, url),
     media,
     style: settings.style,
     position: settings.position,
@@ -224,6 +226,41 @@ async function volume({ tabId, boost }) {
   return chrome.tabs.sendMessage(tabId, { type: 'volume', boost }, { frameId: withVideo.frameId });
 }
 
+const patternOf = (url) => { const { protocol, hostname } = new URL(url); return `${protocol}//${hostname}/*`; };
+
+/** Whether the volume can be boosted, and which two sites Chrome must allow first if the file is not shared. */
+async function soundOf(withVideo, url) {
+  const state = withVideo?.video.sound || 'ok';
+  if (state !== 'server') return { state };
+  const page = /^https?:/.test(withVideo.url) ? withVideo.url : url;
+  const origins = [...new Set([patternOf(page), patternOf(withVideo.video.src)])];
+  return { state, origins, allowed: await chrome.permissions.contains({ origins }) };
+}
+
+/**
+ * Chrome mutes sound that an extension changes when the file comes from a server that does not
+ * share it. Mark that one server's video files as shared, in this tab only, and load the file again.
+ */
+async function unlockSound({ tabId }) {
+  const { withVideo, url } = await readTab(tabId);
+  const sound = await soundOf(withVideo, url);
+  if (sound.state !== 'server') return {};
+  if (!sound.allowed) throw new Error('Chrome needs your permission first.');
+  await chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [tabId],
+    addRules: [{
+      id: tabId,
+      condition: { tabIds: [tabId], resourceTypes: ['media'], requestDomains: [new URL(withVideo.video.src).hostname] },
+      action: { type: 'modifyHeaders', responseHeaders: [{ header: 'access-control-allow-origin', operation: 'set', value: '*' }] }
+    }]
+  });
+  const answer = await chrome.tabs.sendMessage(tabId, { type: 'reopen' }, { frameId: withVideo.frameId });
+  if (!answer?.ok) await lockSound(tabId);
+  return answer;
+}
+async function soundMoved(_message, sender) { return unlockSound({ tabId: sender.tab.id }); }
+function lockSound(tabId) { return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId] }); }
+
 /** A content script asks what it may do for this video besides subtitles. */
 async function playback(_message, sender) {
   const settings = await getSettings();
@@ -267,4 +304,4 @@ async function videoStarted({ duration }, sender) {
   return { count: results.filter((r) => !settings.hidden.includes(r.id)).length };
 }
 
-chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(`tab:${tabId}`));
+chrome.tabs.onRemoved.addListener((tabId) => { chrome.storage.session.remove(`tab:${tabId}`); lockSound(tabId); });

@@ -44,5 +44,69 @@ globalThis.superSubsBoost = (() => {
     return boost;
   }
 
-  return { set, get: (video) => routes.get(video)?.boost || 1 };
+  /** 'ok', 'protected', or 'server': the file comes from a server that does not share it with this page. */
+  function status(video) {
+    if (video.mediaKeys) return 'protected';
+    if (!/^https?:/.test(video.currentSrc) || video.readyState < 2) return 'ok';
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+    try { canvas.drawImage(video, 0, 0, 1, 1); canvas.getImageData(0, 0, 1, 1); return 'ok'; } catch { return 'server'; }
+  }
+
+  // The player must not take the short reload below for an error or for a new video.
+  const HIDDEN = ['abort', 'emptied', 'error', 'loadstart', 'durationchange', 'loadedmetadata', 'pause'];
+  const reopening = new WeakSet();
+  for (const type of HIDDEN) {
+    addEventListener(type, (e) => { if (e.isTrusted && reopening.has(e.target)) e.stopImmediatePropagation(); }, true);
+  }
+
+  function load(video, at, play, rate) {
+    return new Promise((done, fail) => {
+      const end = (error) => { clearInterval(check); clearTimeout(late); if (error) fail(error); else done(); };
+      const check = setInterval(() => {
+        if (video.error || video.networkState === 3) return end(new Error('refused'));
+        if (!video.readyState) return;
+        video.currentTime = at;
+        video.playbackRate = rate;
+        if (play) video.play().catch(() => {});
+        end();
+      }, 50);
+      const late = setTimeout(() => end(new Error('late')), 12000);
+      video.load();
+    });
+  }
+
+  /** Loads the file again at the same spot, now that background.js has Chrome treat it as shared. */
+  async function reopen(video) {
+    const before = video.getAttribute('crossorigin');
+    const was = [video.currentTime, !video.paused, video.playbackRate];
+    reopening.add(video);
+    try {
+      video.crossOrigin = 'anonymous';
+      await load(video, ...was);
+      opened.set(video, hostOf(video));
+    } catch {
+      if (before === null) video.removeAttribute('crossorigin'); else video.setAttribute('crossorigin', before);
+      await load(video, ...was).catch(() => {});
+      throw new Error('The server of this video refuses it, so the volume cannot be boosted here.');
+    } finally {
+      setTimeout(() => reopening.delete(video), 300);
+    }
+  }
+
+  // The next episode may come from yet another server, which would not play like this. Play it as
+  // the site meant, then ask for the same once more. Without permission it stays silent till then.
+  const opened = new WeakMap(); // video -> the server it was opened from
+  const hostOf = (video) => new URL(video.currentSrc).host;
+  addEventListener('error', (e) => {
+    const video = e.target;
+    if (!opened.has(video) || reopening.has(video) || !video.currentSrc.startsWith('http') || hostOf(video) === opened.get(video)) return;
+    e.stopImmediatePropagation();
+    opened.delete(video);
+    video.removeAttribute('crossorigin');
+    video.addEventListener('loadeddata', () => chrome.runtime.sendMessage({ type: 'soundMoved' }).catch(() => {}), { once: true });
+    video.load();
+    video.play().catch(() => {});
+  }, true);
+
+  return { set, status, reopen, get: (video) => routes.get(video)?.boost || 1 };
 })();

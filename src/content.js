@@ -96,7 +96,7 @@
     const video = mainVideo();
     return {
       page: readPage(),
-      video: video && { src: video.currentSrc || video.src || '', weight: weight(video), applied: applied(video), boost: superSubsBoost.get(video) }
+      video: video && { src: video.currentSrc || video.src || '', weight: weight(video), applied: applied(video), boost: superSubsBoost.get(video), sound: superSubsBoost.status(video) }
     };
   }
 
@@ -262,6 +262,12 @@
         if (!video) { reply({ ok: false, error: 'There is no video on this page.' }); break; }
         superSubsBoost.set(video, message.boost)
           .then((boost) => reply({ ok: true, boost }), (e) => reply({ ok: false, error: e.message }));
+        return true;
+      }
+      case 'reopen': {
+        const video = mainVideo();
+        if (!video) { reply({ ok: false, error: 'There is no video on this page.' }); break; }
+        superSubsBoost.reopen(video).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message }));
         return true;
       }
       case 'remove': reply(change((s, video) => {

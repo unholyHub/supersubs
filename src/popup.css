@@ -80,7 +80,7 @@ i.flag { display:inline-flex; align-items:center; justify-content:center; font:7
 .step { display:grid; grid-template-columns:1fr 90px 1fr; gap:8px; align-items:center; } .step button { padding:9px; font-size:14px; }
 #offset { text-align:center; font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
 #timing { color:var(--dim); } #timing:empty { display:none; } #undo { justify-self:start; }
-#volume { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:baseline; } #volume input, #volume p { grid-column:1/-1; }
+#volume { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:baseline; } #volume input, #volume p, #unlock { grid-column:1/-1; } #unlock p { max-width:none; margin:0 0 8px; }
 #volume label { font-weight:700; } #boostText { font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
 
 .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:11px 9px; align-items:end; }

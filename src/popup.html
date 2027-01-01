@@ -58,6 +58,10 @@
       <label for="boost">Volume boost</label><output id="boostText">100%</output>
       <input id="boost" type="range" min="100" max="400" step="10" value="100">
       <p class="dim">Makes a quiet video louder. 100% is the normal volume, and refreshing the page goes back to it.</p>
+      <div id="unlock" hidden>
+        <p id="unlockText"></p>
+        <button id="allowSound" type="button" class="primary">Allow volume boost</button>
+      </div>
     </div>
   </div>
   <div role="tabpanel" id="panel-style" aria-labelledby="tab-style" hidden>

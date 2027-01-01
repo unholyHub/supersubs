@@ -19,22 +19,22 @@ const SERVICES = [
     id: 'subdl', note: 'Easiest', setting: 'subdlKey', steps: [
       ['', 'Create a free SubDL account', 'https://subdl.com/panel/register', ' and sign in.'],
       ['Open ', 'your SubDL key page', 'https://subdl.com/panel/api', '.'],
-      'Copy the key it shows, come back here and paste it below.'
+      'Click Copy API key, come back here and paste it below.'
     ]
   },
   {
     id: 'subsource', note: 'Most searches a day', setting: 'subsourceKey', steps: [
       ['Open ', 'SubSource', 'https://subsource.net/api-docs', ', then create a free account and sign in.'],
-      'Go to your account and open the API tab.',
-      'Create a key, copy it, come back here and paste it below.'
+      'Go to your account and open API & Plans.',
+      'Under Credentials, create a key if there is none yet. Copy it with the button next to it, come back here and paste it below.'
     ]
   },
   {
     id: 'opensubtitles', note: 'Few downloads a day', setting: 'opensubtitlesKey', steps: [
-      ['Create a free account on ', 'OpenSubtitles.com', 'https://www.opensubtitles.com/', '. Confirm it in the email they send you.'],
+      ['Open ', 'OpenSubtitles.com', 'https://www.opensubtitles.com/', ', go to the log-in window and click Sign up. Confirm your free account in the email they send you, then log in.'],
       ['Open ', 'API consumers', 'https://www.opensubtitles.com/en/consumers', ' and click New consumer.'],
-      'Type any name, such as SuperSubs. Turn on “Allow anonymous” and save.',
-      'Copy the API key, come back here and paste it below.'
+      'Type any name, such as SuperSubs. Keep “Allow anonymous downloads” on and click Save.',
+      'Copy the API key from the list, come back here and paste it below.'
     ]
   },
   {
@@ -45,11 +45,39 @@ const SERVICES = [
       ['Open ', 'Settings > General', '/settings/general', '. Under Security, set Authentication to Form, choose a user name and password, and save.'],
       ['Open ', 'Distribution Hub', '/distribution-hub', ' and click “Enable now” in the yellow box.'],
       ['Restart Bazarr+ with this command, then wait a minute:', '', '', '', 'docker restart bazarr'],
-      ['Open ', 'Distribution Hub', '/distribution-hub', ' again and click the API Keys tab, then New key. Type SuperSubs as the name, choose Unlimited as the tier and click Create key. Leave the other boxes empty.'],
+      ['Open ', 'Distribution Hub', '/distribution-hub', ' again and click the API Keys tab, then New key on the right.'],
+      'Type SuperSubs as the name and change the tier from Free to Unlimited. Leave the other boxes as they are and click Create key.',
       'Copy the key right away, because it is shown only once. Come back here and paste it below. The API key under Settings > General is a different one and does not work here.'
     ]
   }
 ];
+// Real screenshots of the steps, by step number, in src/guide/<service>-<step>.webp. They must not
+// show a key, an email address, an account name or a server address. A step without one shows only its text.
+const PICTURES = {
+  subdl: {
+    1: 'The SubDL sign-up form, with the Create an account button at the bottom',
+    2: 'The top of the SubDL account page, with the API tab open',
+    3: 'The list of API keys on SubDL, with the Copy API key button'
+  },
+  subsource: {
+    1: 'The SubSource form for a new account, with the Create Account button at the bottom',
+    2: 'The menu of a SubSource account, with API & Plans chosen',
+    3: 'The Credentials box on SubSource. The key is covered here, and the copy button is to the right of it'
+  },
+  opensubtitles: {
+    1: 'The OpenSubtitles log-in window, with the Sign up button on the right',
+    2: 'The API consumers page of OpenSubtitles, with the New consumer button below the list',
+    3: 'The form for a new consumer, with “Allow anonymous downloads” on and the Save button below',
+    4: 'The list of consumers, with the API key column in the middle. The key is covered here'
+  },
+  bazarr: {
+    1: 'The Docker Desktop page, with the Download Docker Desktop button',
+    3: 'The first question of the Bazarr+ setup. “Find subtitles for anything, on demand” is the second answer',
+    4: 'The Security settings of Bazarr+. Authentication is set to Form, with the Username and Password boxes below it',
+    7: 'The Distribution Hub page of Bazarr+, with the API Keys tab open',
+    8: 'The Create API key window of Bazarr+ before it is filled in. Name and Tier are at the top, Create key is at the bottom'
+  }
+};
 const providerOf = (service) => PROVIDERS.find((p) => p.id === service.id);
 // Settings links straight to the Bazarr+ steps.
 let service = SERVICES.find((s) => `#${s.id}` === location.hash) || SERVICES.find((s) => settings[s.setting]) || SERVICES[0];
@@ -67,7 +95,16 @@ function commandBox(command) {
   return box;
 }
 
-function step(parts) {
+function picture(number) {
+  const alt = PICTURES[service.id]?.[number];
+  if (!alt) return '';
+  const src = `guide/${service.id}-${number}.webp`;
+  const link = Object.assign(document.createElement('a'), { className: 'picture', href: src, target: '_blank', title: 'Open the full picture' });
+  link.append(Object.assign(document.createElement('img'), { src, alt }));
+  return link;
+}
+
+function step(parts, index) {
   const li = document.createElement('li');
   const text = document.createElement('span');
   if (typeof parts === 'string') text.textContent = parts;
@@ -77,6 +114,7 @@ function step(parts) {
     if (name) text.append(Object.assign(document.createElement('a'), { textContent: name, href: address.startsWith('/') ? (cleanAddress(settings.bazarrUrl) || SERVER) + address : address, target: '_blank', rel: 'noreferrer' }), after);
     if (command) text.append(commandBox(command));
   }
+  text.append(picture(index + 1));
   li.append(text);
   return li;
 }

@@ -21,3 +21,5 @@ label[for=key], label[for=address] { display:block; margin:0 0 4px; font-weight:
 .command { display:flex; align-items:center; gap:8px; margin-top:7px; }
 .command code { flex:1; min-width:0; padding:7px 9px; border:1px solid #c3c8d1; border-radius:4px; background:#f6f7f9; font:12.5px/1.45 Consolas, monospace; overflow-wrap:anywhere; user-select:all; }
 .command button { flex:none; padding:5px 12px; }
+.picture { display:block; width:fit-content; max-width:100%; margin-top:9px; border:1px solid #b9bfca; border-radius:5px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.picture:hover { border-color:#1f58ab; } .picture img { display:block; max-width:100%; max-height:380px; }

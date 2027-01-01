@@ -4,9 +4,10 @@ import * as subdl from '../providers/subdl.js';
 import * as subsource from '../providers/subsource.js';
 import { overlap, words } from './identify.js';
 import { decode, parseSubtitle } from './subtitle.js';
-import { isZip, listZip, readZipEntry } from './zip.js';
+import { openArchive } from './archive.js';
 
 export const PROVIDERS = [subdl, subsource, opensubtitles];
+export const hasKey = (settings) => PROVIDERS.some((p) => p.configured(settings));
 const SOURCE_WORDS = ['web', 'webdl', 'webrip', 'bluray', 'brrip', 'bdrip', 'hdtv', 'dvdrip', 'hdcam', 'cam', 'telesync'];
 
 /** "CD1" and "CD2" releases split a film in two, and each file covers only its half. */
@@ -77,10 +78,14 @@ export async function fetchCues(result, media, settings) {
   const provider = PROVIDERS.find((p) => p.id === result.provider);
   if (!provider) throw new Error('Unknown subtitle service.');
   let bytes = await provider.download(result, settings);
-  if (isZip(bytes)) bytes = await readZipEntry(bytes, chooseEntry(listZip(bytes), result, media));
-  if (bytes[0] === 0x52 && bytes[1] === 0x61 && bytes[2] === 0x72) throw new Error('That subtitle is packed as RAR, which SuperSubs cannot open. Try another one.');
+  const archive = await openArchive(bytes);
+  if (archive) bytes = await archive.read(chooseEntry(archive.entries, result, media));
+  return readCues(bytes, result.language, result.fps);
+}
+
+export function readCues(bytes, language, fps) {
   if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1) throw new Error('That subtitle is made of pictures, not text. Try another one.');
-  const cues = parseSubtitle(decode(bytes, result.language), result.fps);
+  const cues = parseSubtitle(decode(bytes, language), fps);
   if (!cues.length) throw new Error('That file has no readable subtitles. Try another one.');
   return cues;
 }

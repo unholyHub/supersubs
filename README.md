@@ -23,6 +23,12 @@ Chrome extension that finds subtitles in your language and shows them inside a s
 
 `src/shade.js` keeps the player's hover shade from darkening the subtitles.
 
+`src/welcome.html` is the guide that opens after installing. It leads to the first free key.
+
+`src/lib/local.js` opens a subtitle file from the computer. `src/vendor/unrar` unpacks RAR files (see its LICENSE.txt).
+
+subsunacs.net has no API and its robots.txt keeps programs away from its downloads, so the menu only opens its search page.
+
 There is no build step. `npm test` runs the unit tests (Node 22 or newer).
 
 ## How the search works

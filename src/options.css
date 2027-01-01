@@ -64,3 +64,4 @@ li .flag { margin-right:4px; }
 }
 #about { display:grid; grid-template-columns:auto 1fr; gap:0 18px; align-items:center; } #about h2 { grid-column:1/-1; }
 #about dl { display:grid; grid-template-columns:90px 1fr; gap:4px 10px; margin:0; } #about dt { color:var(--dim); } #about dd { margin:0; font-weight:600; }
+#todo { display:flex; align-items:center; gap:14px; margin:0 0 20px; padding:12px 18px; border:1px solid #d9a441; border-radius:8px; color:#5c3d00; font-weight:600; text-shadow:0 1px rgba(255,255,255,.6); background:linear-gradient(#fff3cf, #ffe39b); box-shadow:0 1px 4px rgba(0,0,0,.2), inset 0 1px #fff; } #todo span { flex:1; }

@@ -1,5 +1,5 @@
 import { identify, looksLikeFilm } from './lib/identify.js';
-import { searchAll, fetchCues } from './lib/search.js';
+import { searchAll, fetchCues, hasKey } from './lib/search.js';
 import { savedKey } from './lib/saved.js';
 import { withoutAds } from './lib/ads.js';
 import { widen } from './lib/subtitle.js';
@@ -8,7 +8,7 @@ import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, is
 // API keys live in storage.local. Keep web pages' content scripts out of it.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const handlers = { detect, search, apply, adjust, timing, volume, playback, mayFocus, videoStarted, playerButton, openSettings, style, moved };
+const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved };
 const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'playback', 'mayFocus'];
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -65,6 +65,7 @@ async function detect({ tabId }) {
 
 async function search({ tabId, media }) {
   const settings = await getSettings();
+  if (!hasKey(settings)) return { results: [], errors: [], needsSetup: true };
   if (!settings.consent) return { results: [], errors: [], needsConsent: true };
   const { top, withVideo, url } = await readTab(tabId);
   if (isExcluded(siteOf(url), settings.excludedSites)) throw new Error('SuperSubs is turned off on this site.');
@@ -97,11 +98,32 @@ async function apply({ tabId, result: wanted, media, auto }) {
     try { cues = await cachedCues(result, media, settings); break; } catch (e) { problem ||= e; }
   }
   if (!cues) throw problem;
+  return show(tabId, withVideo, settings, cues, result);
+}
+
+/** A file from the user's computer. The menu has already read it. */
+async function openFile({ tabId, cues, id, language }) {
+  const settings = await getSettings();
+  const { withVideo, url } = await readTab(tabId);
+  if (isExcluded(siteOf(url), settings.excludedSites)) throw new Error('SuperSubs is turned off on this site.');
+  if (!withVideo) throw new Error('There is no video on this page yet. Start it, then try again.');
+  return show(tabId, withVideo, settings, cues, { id, language });
+}
+
+/** Only opens the site's own search page. What is typed there is up to the user. */
+async function openSite() {
+  await chrome.tabs.create({ url: 'https://subsunacs.net/search.php' });
+  return {};
+}
+
+async function show(tabId, withVideo, settings, cues, result) {
   const answer = await chrome.tabs.sendMessage(tabId, {
     type: 'show', cues: (settings.hideAds ? withoutAds(cues) : cues).map((c) => ({ ...c, text: widen(c.text) })), id: result.id, language: result.language, label: 'SuperSubs',
     style: settings.style, position: settings.position, autoTiming: settings.autoTiming
   }, { frameId: withVideo.frameId });
   if (!answer?.ok) throw new Error('The player did not accept the subtitles.');
+  const key = `tab:${tabId}`;
+  const { [key]: last } = await chrome.storage.session.get(key);
   if (last) await chrome.storage.session.set({ [key]: { ...last, used: true } });
   return { applied: answer.applied };
 }
@@ -109,7 +131,7 @@ async function apply({ tabId, result: wanted, media, auto }) {
 async function playerButton(_message, sender) {
   const settings = await getSettings();
   const top = await chrome.webNavigation.getFrame({ tabId: sender.tab.id, frameId: 0 });
-  return { show: settings.playerButton && !isExcluded(siteOf(top?.url), settings.excludedSites) };
+  return { ready: hasKey(settings) && settings.consent, show: settings.playerButton && !isExcluded(siteOf(top?.url), settings.excludedSites) };
 }
 
 /** Save a new look, a new position, or both. A null position means back to the usual place. */
@@ -135,6 +157,28 @@ async function moved({ position }) {
   if (clean) await saveSettings({ position: clean });
   return {};
 }
+
+async function openWelcome() {
+  await chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome.html') });
+  return {};
+}
+
+/** A mark on the toolbar icon for as long as SuperSubs cannot search yet. */
+async function remind() {
+  const settings = await getSettings();
+  const ready = hasKey(settings) && settings.consent;
+  await chrome.action.setBadgeBackgroundColor({ color: '#e8590c' });
+  await chrome.action.setBadgeText({ text: ready ? '' : '!' });
+  await chrome.action.setTitle({ title: ready ? 'SuperSubs: find subtitles' : 'SuperSubs: finish setting up' });
+}
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  remind();
+  if (reason === 'install') openWelcome();
+});
+chrome.runtime.onStartup.addListener(remind);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && ['consent', 'subdlKey', 'subsourceKey', 'opensubtitlesKey'].some((name) => changes[name])) remind();
+});
 
 async function openSettings() {
   await chrome.runtime.openOptionsPage();

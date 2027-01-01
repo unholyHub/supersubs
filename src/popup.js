@@ -3,7 +3,8 @@ import { flag } from './lib/flags.js';
 import { languageName } from './lib/languages.js';
 import { toSliders, fromSliders, followPosition } from './lib/position.js';
 import { savedKey, savedKeys } from './lib/saved.js';
-import { PROVIDERS } from './lib/search.js';
+import { PROVIDERS, hasKey } from './lib/search.js';
+import { readLocal } from './lib/local.js';
 
 const $ = (id) => document.getElementById(id);
 const embedded = new URLSearchParams(location.search).has('embed'); // inside a player
@@ -29,6 +30,7 @@ function say(message, bad = false) {
 function setBusy(value) {
   busy = value;
   $('find').disabled = value;
+  $('open').disabled = value;
   for (const b of $('results').querySelectorAll('button')) b.disabled = value;
 }
 
@@ -58,6 +60,7 @@ function openTab(tab, focus = false) {
     t.tabIndex = t === tab ? 0 : -1;
     $(t.getAttribute('aria-controls')).hidden = t !== tab;
   }
+  $('own').hidden = tab !== tabs[0];
   if (focus) tab.focus();
 }
 for (const [i, tab] of tabs.entries()) {
@@ -141,6 +144,51 @@ async function use(result, auto = false) {
   render();
 }
 
+const onText = () => (applied.id.startsWith('file:') ? 'Your subtitle file is on.' : `${languageName(applied.language)} subtitles are on.`);
+
+/** A subtitle file from this computer. It needs no key and no agreement, since nothing is sent. */
+async function openFile(file) {
+  if (busy || !file) return;
+  $('now').hidden = false; // also while the guide is showing
+  setBusy(true);
+  say('Opening the file…');
+  try {
+    const { cues, language, name } = await readLocal(file, readForm(), (await getSettings()).languages);
+    ({ applied } = await ask('openFile', { cues, language, id: `file:${name}` }));
+    $('guide').hidden = $('consent').hidden = true;
+    for (const id of ['search', 'tabs', 'panels']) $(id).hidden = false;
+    say(`${name} is on.`);
+  } catch (e) { say(e.message, true); }
+  setBusy(false);
+  render();
+}
+$('open').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => { openFile($('file').files[0]); $('file').value = ''; });
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => { e.preventDefault(); if (!$('own').hidden) openFile(e.dataTransfer.files[0]); });
+
+/** subsunacs.net has no way in for programs, so the user searches there and brings the file back. */
+$('site-search').addEventListener('click', async () => {
+  const { title } = readForm();
+  let copied = false;
+  if (title) {
+    const box = Object.assign(document.createElement('textarea'), { value: title });
+    document.body.append(box);
+    box.select();
+    copied = document.execCommand('copy'); // the newer clipboard call is not allowed in a frame
+    box.remove();
+  }
+  $('now').hidden = false;
+  say(`${copied ? `Copied “${title}”. Paste it` : 'Type the name'} in the search on subsunacs.net and download a subtitle. Then come back and click Open subtitle file.`);
+  ask('openSite').catch((e) => say(e.message, true));
+});
+
+/** Without a key there is nothing to search with, so show only how to get one. */
+function showGuide() {
+  $('guide').hidden = false;
+  for (const id of ['search', 'now', 'tabs', 'panels']) $(id).hidden = true;
+}
+
 /** Nothing is sent to a subtitle source before the user agrees. */
 function askConsent() {
   $('consent').hidden = false;
@@ -163,13 +211,12 @@ async function find() {
   try {
     const answer = await ask('search', { media: wanted });
     if (answer.needsConsent) { askConsent(); setBusy(false); return say('One question before the first search.'); }
+    if (answer.needsSetup) { setBusy(false); return showGuide(); }
     results = answer.results;
-    $('setup').hidden = !answer.needsSetup;
-    $('search').open = !results.length && !answer.needsSetup; // the name may need correcting
+    $('search').open = !results.length; // the name may need correcting
     const { applyBest } = await getSettings();
     const best = results.find((r) => r.id === answer.bestId);
-    if (answer.needsSetup) say('SuperSubs needs a free key from a subtitle service before it can search.');
-    else if (!results.length) say([...answer.errors, answer.errors.length ? '' : 'No subtitles found. Check the name, or add another language in Settings.'].filter(Boolean).join('\n'), answer.errors.length > 0);
+    if (!results.length) say([...answer.errors, answer.errors.length ? '' : 'No subtitles found. Check the name, or add another language in Settings.'].filter(Boolean).join('\n'), answer.errors.length > 0);
     else if (applyBest && best) { setBusy(false); return await use(best, true); }
     else say([best ? 'Pick a subtitle.' : 'None of these is a sure match. Pick one.', ...answer.errors].join('\n'));
   } catch (e) { say(e.message, true); }
@@ -199,7 +246,12 @@ async function shift(by) {
 }
 
 $('form').addEventListener('submit', (e) => { e.preventDefault(); find(); });
-for (const id of ['settings', 'setup']) $(id).addEventListener('click', () => ask('openSettings').catch(() => {}));
+$('settings').addEventListener('click', () => ask('openSettings').catch(() => {}));
+$('setup').addEventListener('click', () => ask('openWelcome').catch(() => {}));
+// Carry on by itself once the guide has been followed in the other tab.
+chrome.storage.onChanged.addListener(async (_changes, area) => {
+  if (area === 'local' && !$('guide').hidden && hasKey(await getSettings())) location.reload();
+});
 if (embedded) {
   document.documentElement.classList.add('embedded');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ superSubs: 'close' }, '*'); });
@@ -281,14 +333,17 @@ async function start() {
   });
   for (const id of ['search', 'tabs', 'panels']) $(id).hidden = now.excluded;
   if (now.style) { fillStyle(now.style); fillPosition(now.position); }
+  $('own').hidden = now.excluded;
+  $('site-search').hidden = !(await getSettings()).languages.includes('bg');
   if (now.excluded) return say('SuperSubs is turned off on this site.');
+  if (!applied && !hasKey(await getSettings())) { fillForm(); return showGuide(); }
   if (now.last) { media = { ...media, ...now.last.media }; results = now.last.results; }
   fillForm();
   $('search').open = !media.title;
   render();
   $('results').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
   if (!now.hasVideo) return say('No video found on this page yet. Start the video, then open SuperSubs again.');
-  if (applied) return say(`${languageName(applied.language)} subtitles are on.`);
+  if (applied) return say(onText());
   if (now.last && results.length) {
     // Found in the background but not used yet: this click is the one that adds it.
     const best = results.find((r) => r.id === now.last.bestId);

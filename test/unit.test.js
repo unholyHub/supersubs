@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { guessLanguage, readLocal } from '../src/lib/local.js';
 import { identify, looksLikeFilm, parseTitle } from '../src/lib/identify.js';
 import { decode, parseSubtitle } from '../src/lib/subtitle.js';
 import { rank, chooseEntry } from '../src/lib/search.js';
@@ -176,4 +178,29 @@ test('ads inside subtitles', async () => {
   assert.equal(middle('<i>Здравей.\nwww.subs.sab.bz</i>'), '<i>Здравей.</i>');
   assert.equal(middle('Превод: Иван\nsubs.sab.bz'), 'Превод: Иван');
   assert.deepEqual(withoutAds([{ text: 'Превод за www.mysite.bg' }, { text: 'Hi' }, { text: 'Yo' }, { text: 'Hi' }]).map((c) => c.text), ['Hi', 'Yo', 'Hi']);
+});
+
+test('files from this computer', async () => {
+  const encode = (text) => Uint8Array.from(text, (c) => (c >= 'А' && c <= 'я' ? c.charCodeAt(0) - 0x410 + 0xc0 : c.charCodeAt(0)));
+  const srt = (text) => `1\n00:00:01,000 --> 00:00:04,000\n${text}\n`;
+  const utf8 = (text) => new TextEncoder().encode(text);
+  assert.equal(guessLanguage(encode(srt('Здравей, как си днес')), ['en', 'bg']), 'bg');
+  assert.equal(guessLanguage(utf8(srt('Здравей, как си днес')), ['en', 'ru']), 'ru');
+  assert.equal(guessLanguage(utf8(srt('Hello there')), ['bg', 'en']), 'en');
+  assert.equal(guessLanguage(utf8(srt('Здравей')), ['en']), 'bg');
+  const { cues } = await readLocal(new File([encode(srt('Здравей'))], 'a.srt'), {}, ['bg']);
+  assert.equal(cues[0].text, 'Здравей');
+  await assert.rejects(readLocal(new File(['hi'], 'a.srt'), {}, ['bg']), /no readable subtitles/);
+});
+
+const PACK = 'UmFyIRoHAQDz4YLrCwEFBwAGAQGAgIAAwktQZy0CAwvYAAS9AaSDAll12J+AAwEPRGFyay5TMDFFMDMuc3J0CgMTQ5U3axMOxg7FylU1Q1MvkzvEjB3gBEp/4ikoN9MNEKfRCmEX8EdEFJjrdXcuyn2BeTTbr6jsRTPKMd7/QyIhDgYBsdZ3Mq9dt6KOHqzzDfT8pIfqtlxUIQuhup6kKXU02wfKIC0CAwvdAATGAaSDAkMQp8CAAwEPRGFyay5TMDFFMDQuc3J0CgMTQ5U3a7thxw7Dw1o0REMvkznEih/oAaX/4iEgL9KNE0/QyFjXwiRJ0DEOne6LdS2qMyg+Xd0ew7SCY4Gev/yEMoQ2K4NBrO3lXiLdFRy8Z4+1eZN3Pmki+bbLeUAQKQXMdQFClFDKoNEQKAIDC4gABIgApIMCBfjzT4AAAQpyZWFkbWUudHh0CgMTQ5U3a1J8yA52aXNpdCB1cx13VlEDBQQA';
+
+test('RAR archives', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => new Response(await readFile(url)));
+  // Two episodes and a readme, packed with RAR 7.
+  const bytes = Uint8Array.from(Buffer.from(PACK, 'base64'));
+  const { cues, name, language } = await readLocal(new File([bytes], 'Dark.rar'), { season: 1, episode: 4 }, ['bg', 'en']);
+  assert.deepEqual([cues.length, cues[0].text, name, language], [3, 'Здравей от четвърти епизод 0', 'Dark.S01E04.srt', 'bg']);
+  await assert.rejects(readLocal(new File([bytes], 'Dark.rar'), { season: 1, episode: 9 }, ['bg']), /does not include this episode/);
+  await assert.rejects(readLocal(new File([bytes.subarray(0, 150)], 'Dark.rar'), {}, ['bg']), /damaged/);
 });

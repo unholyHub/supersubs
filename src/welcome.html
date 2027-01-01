@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Welcome to SuperSubs</title><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="options.css"><link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+<header><div><img src="../icons/48.png" alt="" width="36" height="36"><h1>Welcome to SuperSubs</h1></div></header>
+<main>
+<p id="intro">SuperSubs finds subtitles on other websites. They ask each person for a free account and a personal code, called an <strong>API key</strong>. You do this once, and one key is enough.</p>
+<section id="step-agree">
+  <h2><span class="number">1</span> Allow searching</h2>
+  <p>To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts.</p>
+  <p>Nothing goes to the developer of SuperSubs. You can change your mind in Settings.</p>
+  <button id="agree" class="main" type="button">I agree</button>
+  <p class="done" id="agreed" hidden>You agreed.</p>
+</section>
+<section id="step-key">
+  <h2><span class="number">2</span> Get a free key</h2>
+  <p id="keyFirst" class="dim">Finish step 1 first.</p>
+  <fieldset id="keys">
+    <div id="services" role="group" aria-label="Subtitle service"></div>
+    <ol id="how"></ol>
+    <label for="key">Paste your key here</label>
+    <div class="row"><input id="key" autocomplete="off" spellcheck="false"><button id="save" class="main" type="button">Check and save</button></div>
+    <p id="result" role="status"></p>
+  </fieldset>
+</section>
+<section id="step-watch">
+  <h2><span class="number">3</span> Watch something</h2>
+  <p id="watchFirst" class="dim">This works once you have saved a key.</p>
+  <div id="watch">
+    <p>Refresh any video page that is already open. Start a movie or episode, then click this button in the player, or the SuperSubs icon in Chrome's toolbar:</p>
+    <img src="../icons/48.png" alt="The SuperSubs button: a blue square with a play sign" width="40" height="40">
+    <p>It looks for subtitles in: <strong id="languages"></strong></p>
+  </div>
+  <button id="settings" type="button">Languages and other settings</button>
+</section>
+</main>
+<script type="module" src="welcome.js"></script>
+</body>
+</html>

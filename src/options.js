@@ -2,7 +2,7 @@ import { getSettings, saveSettings, cleanStyle, siteOf, CACHE } from './lib/sett
 import { flag } from './lib/flags.js';
 import { LANGUAGES, languageName } from './lib/languages.js';
 import { toSliders, fromSliders, followPosition } from './lib/position.js';
-import { PROVIDERS } from './lib/search.js';
+import { PROVIDERS, hasKey } from './lib/search.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = await getSettings();
@@ -201,5 +201,18 @@ for (const button of document.querySelectorAll('[data-test]')) {
 // Coming back to this tab after watching something should show fresh numbers.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { PROVIDERS.forEach(showUsage); countSaved(); } });
 $('version').textContent = chrome.runtime.getManifest().version;
+const showTodo = () => { $('todo').hidden = hasKey(settings); };
+$('guide').addEventListener('click', () => { location.href = 'welcome.html'; });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  // A key may also arrive from the guide in another tab.
+  for (const id of ['subdlKey', 'subsourceKey', 'opensubtitlesKey']) {
+    if (!changes[id] || changes[id].newValue === settings[id]) continue;
+    settings[id] = changes[id].newValue || '';
+    $(id).value = settings[id];
+  }
+  showTodo();
+});
+showTodo();
 renderLanguages();
 renderSites();

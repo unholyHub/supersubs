@@ -11,6 +11,7 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
   let allowed = null; // null until the background has answered for this page
   let asking = false;
   let count = 0;
+  let ready = true; // false until the user has added a key
   let hideTimer;
   let lastPlaced = 0;
   const life = new AbortController();
@@ -32,6 +33,7 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
       button:focus-visible { outline:2px solid #8aa6ff; }
       svg { width:min(30px,84%); height:min(30px,84%); }
       i { position:absolute; top:4%; right:2%; width:9px; height:9px; border-radius:50%; background:#3ddc84; box-shadow:0 0 0 2px #111; }
+      i.todo { background:#ff8a3d; }
       i[hidden] { display:none; }
     </style>
     <button type="button"><svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="26" fill="#2f5bea"/><path d="M50 28v44l38-22z" fill="#fff"/><rect x="20" y="84" width="55" height="11" rx="5.5" fill="#fff"/><rect x="81" y="84" width="27" height="11" rx="5.5" fill="#aebffa"/><rect x="34" y="102" width="60" height="11" rx="5.5" fill="#fff"/></svg><i hidden></i></button>`;
@@ -48,10 +50,11 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
 
   function label() {
     if (!button) return;
-    const text = count ? `SuperSubs: ${count} subtitles found` : 'SuperSubs: find subtitles';
+    const text = !ready ? 'SuperSubs: finish setting up' : count ? `SuperSubs: ${count} subtitles found` : 'SuperSubs: find subtitles';
     button.title = text;
     button.setAttribute('aria-label', text);
-    button.querySelector('i').hidden = !count;
+    button.querySelector('i').hidden = ready && !count;
+    button.querySelector('i').classList.toggle('todo', !ready);
   }
 
   /** The player's own buttons along the bottom edge of the video. */
@@ -175,6 +178,8 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
     const answer = await chrome.runtime.sendMessage({ type: 'playerButton' }).catch(() => null);
     asking = false;
     allowed = Boolean(answer?.show);
+    ready = answer?.ready !== false;
+    label();
     place();
   }
 

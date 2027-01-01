@@ -16,7 +16,12 @@
     <button id="find" class="primary wide">Find subtitles</button>
   </form>
 </details>
-<div id="now"><p id="status" role="status"></p><button id="remove" type="button" hidden>Turn off</button><button id="setup" class="primary" type="button" hidden>Add a subtitle source</button></div>
+<div id="now"><p id="status" role="status"></p><button id="remove" type="button" hidden>Turn off</button></div>
+<div id="guide" hidden>
+  <h2>One free step left</h2>
+  <p>SuperSubs finds subtitles on other websites. They ask each person for a free account and a personal code, called an API key. You do this once, and it takes a few minutes.</p>
+  <button id="setup" class="primary" type="button">Show me how</button>
+</div>
 <div id="consent" hidden>
   <p>To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts.</p>
   <p>Nothing goes to the developer of SuperSubs. You can change your mind in Settings.</p>
@@ -68,6 +73,11 @@
     <button id="resetStyle" type="button">Reset style</button>
   </div>
   </div>
+</div>
+<div id="own" hidden>
+  <button id="open" type="button" title="SRT, VTT, ASS, SUB, ZIP or RAR. You can also drop the file on this menu.">Open subtitle file</button>
+  <button id="site-search" type="button" title="Opens subsunacs.net in a new tab and copies the name" hidden>Find on subsunacs.net</button>
+  <input id="file" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.zip,.rar" tabindex="-1" hidden>
 </div>
 <footer><label class="check"><input id="exclude" type="checkbox"><span>Turn off on <span id="site">this site</span></span></label></footer>
 <script type="module" src="popup.js"></script>

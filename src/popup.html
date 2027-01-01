@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>SuperSubs</title>
+<link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><img src="../icons/48.png" alt="" width="24" height="24"><strong>SuperSubs</strong><button id="settings" type="button">Settings</button></header>
+<details id="search">
+  <summary><span id="what">Choose a movie or series</span><span class="edit">Change</span></summary>
+  <form id="form">
+    <label class="wide">Movie or series<input id="title" autocomplete="off"></label>
+    <label>Year<input id="year" inputmode="numeric" maxlength="4"></label>
+    <label>Season<input id="season" inputmode="numeric" maxlength="2"></label>
+    <label>Episode<input id="episode" inputmode="numeric" maxlength="3"></label>
+    <button id="find" class="primary wide">Find subtitles</button>
+  </form>
+</details>
+<div id="now"><p id="status" role="status"></p><button id="remove" type="button" hidden>Turn off</button><button id="setup" class="primary" type="button" hidden>Add a subtitle source</button></div>
+<div id="consent" hidden>
+  <p>To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts.</p>
+  <p>Nothing goes to the developer of SuperSubs. You can change your mind in Settings.</p>
+  <button id="agree" class="primary" type="button">I agree</button>
+</div>
+<div id="tabs" role="tablist">
+  <button type="button" role="tab" id="tab-subtitles" aria-controls="panel-subtitles" aria-selected="true">Subtitles</button>
+  <button type="button" role="tab" id="tab-timing" aria-controls="panel-timing" aria-selected="false" tabindex="-1">Timing</button>
+  <button type="button" role="tab" id="tab-sound" aria-controls="panel-sound" aria-selected="false" tabindex="-1">Sound</button>
+  <button type="button" role="tab" id="tab-style" aria-controls="panel-style" aria-selected="false" tabindex="-1">Style</button>
+</div>
+<div id="panels">
+  <div role="tabpanel" id="panel-subtitles" aria-labelledby="tab-subtitles"><ul id="results" aria-label="Available online subtitles"></ul></div>
+  <div role="tabpanel" id="panel-timing" aria-labelledby="tab-timing" hidden>
+    <p class="dim" id="noSync">Add a subtitle first. Then you can move it earlier or later here.</p>
+    <div id="sync" hidden>
+      <div class="step">
+        <button id="earlier" type="button" aria-label="Show subtitles half a second earlier">−0.5 s</button>
+        <output id="offset">0.0 s</output>
+        <button id="later" type="button" aria-label="Show subtitles half a second later">+0.5 s</button>
+      </div>
+      <button id="detect" type="button" class="primary">Detect delay</button>
+      <p id="timing" role="status"></p>
+      <button id="undo" type="button" hidden>Undo</button>
+    </div>
+  </div>
+  <div role="tabpanel" id="panel-sound" aria-labelledby="tab-sound" hidden>
+    <div id="volume" hidden>
+      <label for="boost">Volume boost</label><output id="boostText">100%</output>
+      <input id="boost" type="range" min="100" max="400" step="10" value="100">
+      <p class="dim">Makes a quiet video louder. 100% is the normal volume, and refreshing the page goes back to it.</p>
+    </div>
+  </div>
+  <div role="tabpanel" id="panel-style" aria-labelledby="tab-style" hidden>
+  <div class="grid">
+    <label class="wide">Size <span id="sizeText"></span><input id="size" type="range" min="50" max="250" step="10"></label>
+    <label>Font<select id="font"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Typewriter</option></select></label>
+    <label>Edge<select id="edge"><option value="shadow">Shadow</option><option value="outline">Outline</option><option value="none">None</option></select></label>
+    <label class="check"><input id="bold" type="checkbox"> Bold</label>
+    <label>Text color<input id="color" type="color"></label>
+    <label>Background<input id="background" type="color"></label>
+    <label>Opacity <span id="opacityText"></span><input id="opacity" type="range" min="0" max="100" step="5"></label>
+    <div class="wide pair">
+      <label>Left and right<input id="across" type="range" min="10" max="90"></label>
+      <label>Down and up<input id="up" type="range" min="0" max="90"></label>
+    </div>
+    <p class="wide dim">You can also drag the subtitles on the video.</p>
+    <button id="resetPosition" type="button">Reset position</button>
+    <button id="resetStyle" type="button">Reset style</button>
+  </div>
+  </div>
+</div>
+<footer><label class="check"><input id="exclude" type="checkbox"><span>Turn off on <span id="site">this site</span></span></label></footer>
+<script type="module" src="popup.js"></script>
+</body>
+</html>

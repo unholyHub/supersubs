@@ -1,0 +1,206 @@
+import { identify, looksLikeFilm } from './lib/identify.js';
+import { searchAll, fetchCues } from './lib/search.js';
+import { savedKey } from './lib/saved.js';
+import { withoutAds } from './lib/ads.js';
+import { widen } from './lib/subtitle.js';
+import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, isExcluded } from './lib/settings.js';
+
+// API keys live in storage.local. Keep web pages' content scripts out of it.
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+
+const handlers = { detect, search, apply, adjust, timing, volume, playback, mayFocus, videoStarted, playerButton, openSettings, style, moved };
+const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'playback', 'mayFocus'];
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  const handler = Object.hasOwn(handlers, message?.type) ? handlers[message.type] : null;
+  if (!handler) return;
+  // The menu inside a player is our own page. Anything else in a tab is a content script.
+  const ours = sender.url?.startsWith(chrome.runtime.getURL(''));
+  if (!ours && !FROM_PAGES.includes(message.type)) return;
+  handler(message, sender).then(
+    (value) => reply({ ok: true, ...value }),
+    (error) => reply({ ok: false, error: error.message || String(error) })
+  );
+  return true;
+});
+
+/** Ask every frame in the tab what it is showing. Players often sit in an iframe. */
+async function readTab(tabId) {
+  const frames = (await chrome.webNavigation.getAllFrames({ tabId })) || [];
+  const answers = await Promise.all(frames.map(async ({ frameId }) => {
+    const info = await chrome.tabs.sendMessage(tabId, { type: 'describe' }, { frameId }).catch(() => null);
+    return info && { ...info, frameId };
+  }));
+  const found = answers.filter(Boolean);
+  const top = found.find((f) => f.frameId === 0);
+  const withVideo = found.filter((f) => f.video).sort((a, b) => b.video.weight - a.video.weight)[0];
+  // Frame addresses are readable here without asking for access to every tab.
+  return { top, withVideo, url: frames.find((f) => f.frameId === 0)?.url || '' };
+}
+
+async function detect({ tabId }) {
+  const settings = await getSettings();
+  const { top, withVideo, url } = await readTab(tabId);
+  const site = siteOf(url);
+  const media = identify((top || withVideo)?.page || {}, withVideo?.video.src);
+  // An embedded player sometimes knows more than the page around it.
+  if (withVideo && withVideo.frameId !== 0) {
+    const inner = identify(withVideo.page, withVideo.video.src);
+    if (!media.title) Object.assign(media, inner);
+    else if (media.episode == null && inner.episode != null) Object.assign(media, { season: inner.season, episode: inner.episode });
+  }
+  const { [`tab:${tabId}`]: last } = await chrome.storage.session.get(`tab:${tabId}`);
+  return {
+    site,
+    excluded: isExcluded(site, settings.excludedSites),
+    hasVideo: Boolean(withVideo),
+    applied: withVideo?.video.applied || null,
+    boost: withVideo?.video.boost || 1,
+    media,
+    style: settings.style,
+    position: settings.position,
+    last: last && last.url === url && last.pageTitle === top?.page.documentTitle ? last : null
+  };
+}
+
+async function search({ tabId, media }) {
+  const settings = await getSettings();
+  if (!settings.consent) return { results: [], errors: [], needsConsent: true };
+  const { top, withVideo, url } = await readTab(tabId);
+  if (isExcluded(siteOf(url), settings.excludedSites)) throw new Error('SuperSubs is turned off on this site.');
+  const full = { ...media };
+  if (withVideo) {
+    full.movieHash = await chrome.tabs.sendMessage(tabId, { type: 'hash' }, { frameId: withVideo.frameId }).catch(() => null);
+  }
+  const answer = await searchAll(full, settings);
+  const best = answer.results.find((r) => r.confident) || null;
+  const last = { url, pageTitle: top?.page.documentTitle, media: full, ...answer, results: answer.results.slice(0, 100), bestId: best?.id || null };
+  if (!answer.needsSetup) await chrome.storage.session.set({ [`tab:${tabId}`]: last });
+  return last;
+}
+
+/** Others to fall back on when a file turns out to be unreadable. Each try can cost a download. */
+const backups = (results, best) => results.filter((r) => r !== best && r.confident && r.language === best.language).slice(0, 2);
+
+async function apply({ tabId, result: wanted, media, auto }) {
+  const settings = await getSettings();
+  if (!settings.consent) throw new Error('Agree to the search notice first.');
+  const { withVideo } = await readTab(tabId);
+  if (!withVideo) throw new Error('There is no video on this page yet. Start it, then try again.');
+  const key = `tab:${tabId}`;
+  const { [key]: last } = await chrome.storage.session.get(key);
+  const tries = [wanted, ...(auto ? backups(last?.results || [], last?.results.find((r) => r.id === wanted.id) || wanted) : [])];
+  let result;
+  let cues;
+  let problem;
+  for (result of tries) {
+    try { cues = await cachedCues(result, media, settings); break; } catch (e) { problem ||= e; }
+  }
+  if (!cues) throw problem;
+  const answer = await chrome.tabs.sendMessage(tabId, {
+    type: 'show', cues: (settings.hideAds ? withoutAds(cues) : cues).map((c) => ({ ...c, text: widen(c.text) })), id: result.id, language: result.language, label: 'SuperSubs',
+    style: settings.style, position: settings.position, autoTiming: settings.autoTiming
+  }, { frameId: withVideo.frameId });
+  if (!answer?.ok) throw new Error('The player did not accept the subtitles.');
+  if (last) await chrome.storage.session.set({ [key]: { ...last, used: true } });
+  return { applied: answer.applied };
+}
+
+async function playerButton(_message, sender) {
+  const settings = await getSettings();
+  const top = await chrome.webNavigation.getFrame({ tabId: sender.tab.id, frameId: 0 });
+  return { show: settings.playerButton && !isExcluded(siteOf(top?.url), settings.excludedSites) };
+}
+
+/** Save a new look, a new position, or both. A null position means back to the usual place. */
+async function style({ style: wanted, position }) {
+  await saveSettings({
+    ...(wanted ? { style: cleanStyle(wanted) } : {}),
+    ...(position !== undefined ? { position: cleanPosition(position) } : {})
+  });
+  return {};
+}
+
+// Whichever page changed it, every open video follows.
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local' || !(changes.style || changes.position)) return;
+  const settings = await getSettings();
+  for (const tab of await chrome.tabs.query({})) {
+    chrome.tabs.sendMessage(tab.id, { type: 'style', style: settings.style, position: settings.position }).catch(() => {});
+  }
+});
+
+async function moved({ position }) {
+  const clean = cleanPosition(position);
+  if (clean) await saveSettings({ position: clean });
+  return {};
+}
+
+async function openSettings() {
+  await chrome.runtime.openOptionsPage();
+  return {};
+}
+
+async function adjust({ tabId, offset, off }) {
+  const { withVideo } = await readTab(tabId);
+  if (!withVideo) throw new Error('There is no video on this page.');
+  return chrome.tabs.sendMessage(tabId, off ? { type: 'remove' } : { type: 'offset', offset }, { frameId: withVideo.frameId });
+}
+
+/** Start checking the delay, or just ask how the check is going. */
+async function timing({ tabId, start }) {
+  const { withVideo } = await readTab(tabId);
+  if (!withVideo) throw new Error('There is no video on this page.');
+  return chrome.tabs.sendMessage(tabId, { type: 'timing', start }, { frameId: withVideo.frameId });
+}
+
+async function volume({ tabId, boost }) {
+  const { withVideo } = await readTab(tabId);
+  if (!withVideo) throw new Error('There is no video on this page.');
+  return chrome.tabs.sendMessage(tabId, { type: 'volume', boost }, { frameId: withVideo.frameId });
+}
+
+/** A content script asks what it may do for this video besides subtitles. */
+async function playback(_message, sender) {
+  const settings = await getSettings();
+  const top = await chrome.webNavigation.getFrame({ tabId: sender.tab.id, frameId: 0 });
+  const allowed = !isExcluded(siteOf(top?.url), settings.excludedSites);
+  return { smooth: allowed && settings.smooth, anyLayout: allowed && settings.anyLayout, keepBright: settings.keepBright };
+}
+
+/** A player in a frame wants the keyboard because the mouse is over it. Not while someone types elsewhere. */
+async function mayFocus(_message, sender) {
+  const answer = await chrome.tabs.sendMessage(sender.tab.id, { type: 'idle' }, { frameId: 0 }).catch(() => null);
+  return { free: Boolean(answer?.idle) };
+}
+
+/** Downloads count against a daily limit, so keep what was already fetched. */
+async function cachedCues(result, media, settings) {
+  const cache = await caches.open(CACHE);
+  const key = savedKey(result, media);
+  const hit = await cache.match(key);
+  if (hit) return hit.json();
+  const cues = await fetchCues(result, media || {}, settings);
+  await cache.put(key, new Response(JSON.stringify(cues)));
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - 200))) await cache.delete(old);
+  return cues;
+}
+
+async function videoStarted({ duration }, sender) {
+  const settings = await getSettings();
+  const tabId = sender.tab.id;
+  // A fresh page load shows nothing yet, so the next click should add the best match again.
+  const { [`tab:${tabId}`]: old } = await chrome.storage.session.get(`tab:${tabId}`);
+  if (old?.used) await chrome.storage.session.set({ [`tab:${tabId}`]: { ...old, used: false } });
+  if (!settings.consent) return {};
+  if (!(settings.autoSearch || settings.automatic) || !(duration >= settings.minMinutes * 60)) return {};
+  const now = await detect({ tabId });
+  if (now.excluded || now.applied || !looksLikeFilm(now.media)) return {};
+  const { results, bestId } = now.last || await search({ tabId, media: now.media });
+  const best = results.find((r) => r.id === bestId);
+  if (settings.automatic && best) await apply({ tabId, result: best, media: now.media, auto: true });
+  return { count: results.length };
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(`tab:${tabId}`));

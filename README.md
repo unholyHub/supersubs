@@ -1,0 +1,39 @@
+# SuperSubs
+
+Chrome extension that finds subtitles in your language and shows them inside a site's own video player.
+
+## Try it
+
+1. Open `chrome://extensions` and turn on Developer mode.
+2. Choose **Load unpacked** and pick this folder.
+3. Open SuperSubs settings, pick your languages, agree to send searches to your subtitle sources and add a SubDL, SubSource or OpenSubtitles API key.
+4. Start a movie or episode, then click the SuperSubs button in the player or the toolbar icon.
+
+`src/player-button.js` adds the button to the player's control bar, or to the corner of the video if it finds no bar. Its menu is `popup.html` in a frame.
+
+`src/appearance.js` handles dragging and styles. It sets the cues' own position and `::cue` rules, so the browser still draws them.
+
+`src/shield.js` keeps the site's player from taking over the track and drawing the lines itself.
+
+`src/sync.js` finds the delay by comparing the lines with the voices in the video, or with the site's own subtitles.
+
+`src/boost.js` raises the volume above 100%. `src/buffer.js` asks hls.js players to load further ahead.
+
+`src/keys.js` makes the player's letter shortcuts work on non-Latin keyboard layouts.
+
+`src/shade.js` keeps the player's hover shade from darkening the subtitles.
+
+There is no build step. `npm test` runs the unit tests (Node 22 or newer).
+
+## How the search works
+
+1. `src/content.js` reads the page title, metadata and video address in every frame.
+2. `src/lib/identify.js` turns that into a title, year, season and episode.
+3. `src/lib/search.js` asks every service in `src/providers` at once and ranks the results by language order, then fit.
+4. The chosen file is unpacked, decoded and added to the `<video>` element as a text track, which the browser draws.
+
+A new service is one file in `src/providers` with `id`, `name`, `configured`, `search` and `download`.
+
+## Privacy
+
+The privacy policy is `docs/index.html`, shown at https://unholyhub.github.io/supersubs/. Update it when the extension starts to handle data differently.

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>SuperSubs settings</title><meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="options.css">
+</head>
+<body>
+<header><div><img src="../icons/48.png" alt="" width="36" height="36"><h1>SuperSubs <span>Settings</span></h1></div></header>
+<main>
+<section>
+  <h2>Subtitle languages</h2>
+  <p class="dim">SuperSubs looks for the first language, then the next one if nothing fits.</p>
+  <ol id="languages"></ol>
+  <div class="row"><select id="language" aria-label="Language to add"></select><button id="add" type="button">Add language</button></div>
+</section>
+<section>
+  <h2>Searching</h2>
+  <label class="check"><input type="checkbox" id="playerButton"> Show the SuperSubs button in the player</label>
+  <label class="check"><input type="checkbox" id="autoSearch"> Search by itself when a movie or episode starts</label>
+  <p class="dim">This sends the title to your subtitle sources each time you start one.</p>
+  <label class="check"><input type="checkbox" id="applyBest"> Add the best match when I open SuperSubs</label>
+  <label class="check"><input type="checkbox" id="automatic"> Turn subtitles on by itself, without a click</label>
+  <label class="check"><input type="checkbox" id="autoTiming"> Check the subtitle delay by itself and correct it</label>
+  <p class="dim">This compares the subtitles with the voices in the video while you watch. The sound stays in your browser.</p>
+  <label class="check"><input type="checkbox" id="hideAds"> Leave out ads inside subtitles</label>
+  <p class="dim">Lines such as “Advertise your product here” and addresses of subtitle sites. Names of translators stay.</p>
+  <label class="check">Search by itself only for videos longer than <input id="minMinutes" type="number" min="0" max="600"> minutes</label>
+</section>
+<section>
+  <h2>Playback</h2>
+  <label class="check"><input type="checkbox" id="smooth"> Help with buffering</label>
+  <p class="dim">Asks the site's player to load further ahead where it allows that, and restarts videos that get stuck. It cannot speed up a slow site or connection. Applies from the next video you start.</p>
+  <label class="check"><input type="checkbox" id="anyLayout"> Player shortcuts work on any keyboard layout</label>
+  <p class="dim">With a Bulgarian layout on, the F key still means F to the player, for example for full screen. Typing in text boxes does not change. Moving the mouse over the player is enough, you do not have to click it first.</p>
+  <label class="check"><input type="checkbox" id="keepBright"> Keep the picture bright while the player's controls show</label>
+  <p class="dim">Some players darken everything, subtitles included, when you move the mouse. This works while SuperSubs subtitles are on.</p>
+</section>
+<section>
+  <h2>Subtitle position</h2>
+  <p class="dim">Drag the sample text, or use the sliders. Videos that are already playing follow along.</p>
+  <div id="preview"><span id="sample">This is how your subtitles look</span></div>
+  <label>Left and right <input id="across" type="range" min="10" max="90"></label>
+  <label>Down and up <input id="up" type="range" min="0" max="90"></label>
+  <button id="resetPosition" type="button">Reset position</button>
+  <p class="dim">Size, font and colors are in the SuperSubs menu in the player, under Style and position.</p>
+</section>
+<section>
+  <h2>Saved subtitles</h2>
+  <p class="dim">Subtitles you have used are kept in this browser, up to 200. Using one again does not count as a download.</p>
+  <div class="row"><span id="savedCount"></span><button id="clearSaved" type="button">Delete saved subtitles</button></div>
+</section>
+<section>
+  <h2>Subtitle sources</h2>
+  <p class="dim">Add at least one. All of them are searched together, and OpenSubtitles is used last because its free downloads run out first. Keys and passwords are saved in this browser profile, unencrypted, and sent only to the service they belong to.</p>
+  <label class="check"><input type="checkbox" id="consent"> I agree to send searches to the sources I add</label>
+  <p class="dim">To find subtitles, SuperSubs sends the name, year, season and episode of what you watch, and your subtitle languages, to the subtitle sources you add (SubDL, SubSource, OpenSubtitles). If the video is a plain file, OpenSubtitles also gets its fingerprint. This happens each time you search, and by itself when a movie or episode starts. Nothing goes to the developer of SuperSubs. Without this, SuperSubs does not search.</p>
+  <fieldset id="sources">
+  <h3>SubDL</h3>
+  <label>API key <input id="subdlKey" type="password" autocomplete="off"></label>
+  <p><a href="https://subdl.com/panel/api" target="_blank" rel="noreferrer">Get a free SubDL key</a></p>
+  <div class="test"><button type="button" data-test="subdl">Test SubDL</button><span id="test-subdl" role="status"></span></div>
+  <div class="usage" id="usage-subdl" role="status"></div>
+  <h3>SubSource</h3>
+  <label>API key <input id="subsourceKey" type="password" autocomplete="off"></label>
+  <p><a href="https://subsource.net/api-docs" target="_blank" rel="noreferrer">Get a free SubSource key</a> <span class="dim">Sign in there and open the API tab of your account.</span></p>
+  <div class="test"><button type="button" data-test="subsource">Test SubSource</button><span id="test-subsource" role="status"></span></div>
+  <div class="usage" id="usage-subsource" role="status"></div>
+  <h3>OpenSubtitles</h3>
+  <label>API key <input id="opensubtitlesKey" type="password" autocomplete="off"></label>
+  <p><a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noreferrer">Get a free OpenSubtitles key</a></p>
+  <p class="dim">Signing in is optional and raises the daily download limit. Use the user name and password of your opensubtitles.com account.</p>
+  <label>User name <input id="opensubtitlesUser" autocomplete="off"></label>
+  <label>Password <input id="opensubtitlesPassword" type="password" autocomplete="off"></label>
+  <div class="test"><button type="button" data-test="opensubtitles">Test OpenSubtitles</button><span id="test-opensubtitles" role="status"></span></div>
+  <div class="usage" id="usage-opensubtitles" role="status"></div>
+  </fieldset>
+</section>
+<section>
+  <h2>Turned off on these sites</h2>
+  <ul id="sites"></ul>
+  <div class="row"><input id="site" aria-label="Site to turn off" placeholder="example.com"><button id="addSite" type="button">Add site</button></div>
+</section>
+<section id="about">
+  <h2>About</h2>
+  <img src="../icons/128.png" alt="" width="64" height="64">
+  <dl>
+    <dt>Extension</dt><dd>SuperSubs</dd>
+    <dt>Version</dt><dd id="version"></dd>
+    <dt>Developer</dt><dd>Zhivko</dd>
+  </dl>
+</section>
+<p id="saved" role="status"></p>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

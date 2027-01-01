@@ -1,0 +1,301 @@
+import { getSettings, saveSettings, STYLE } from './lib/settings.js';
+import { flag } from './lib/flags.js';
+import { languageName } from './lib/languages.js';
+import { toSliders, fromSliders, followPosition } from './lib/position.js';
+import { savedKey, savedKeys } from './lib/saved.js';
+import { PROVIDERS } from './lib/search.js';
+
+const $ = (id) => document.getElementById(id);
+const embedded = new URLSearchParams(location.search).has('embed'); // inside a player
+const fields = ['title', 'year', 'season', 'episode'];
+let tabId;
+let media = {};
+let applied = null;
+let results = [];
+let busy = false;
+let saved = new Set();
+
+async function ask(type, extra = {}) {
+  const answer = await chrome.runtime.sendMessage({ type, tabId, ...extra });
+  if (!answer?.ok) throw new Error(answer?.error || 'Something went wrong. Reload the page and try again.');
+  return answer;
+}
+
+function say(message, bad = false) {
+  $('status').textContent = message;
+  $('status').classList.toggle('bad', bad);
+}
+
+function setBusy(value) {
+  busy = value;
+  $('find').disabled = value;
+  for (const b of $('results').querySelectorAll('button')) b.disabled = value;
+}
+
+/** The form wins over what was detected, and a new title drops the old IMDb match. */
+function readForm() {
+  const n = (id) => { const v = parseInt($(id).value, 10); return Number.isFinite(v) ? v : null; };
+  const title = $('title').value.trim();
+  const episode = n('episode');
+  const season = n('season') ?? (episode != null ? 1 : null);
+  const same = title === (media.title || '');
+  return { title, year: n('year'), season, episode, imdbId: same ? media.imdbId : null, fileName: same ? media.fileName : '' };
+}
+
+function fillForm() { for (const f of fields) $(f).value = media[f] ?? ''; nameSearch(); }
+
+/** The closed search box shows what is being searched for. */
+function nameSearch() {
+  const { title, year, season, episode } = readForm();
+  const part = episode != null ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : season != null ? `Season ${season}` : year;
+  $('what').textContent = title ? [title, part].filter(Boolean).join(' · ') : 'Choose a movie or series';
+}
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function openTab(tab, focus = false) {
+  for (const t of tabs) {
+    t.setAttribute('aria-selected', String(t === tab));
+    t.tabIndex = t === tab ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = t !== tab;
+  }
+  if (focus) tab.focus();
+}
+for (const [i, tab] of tabs.entries()) {
+  tab.addEventListener('click', () => openTab(tab));
+  tab.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) openTab(tabs[(i + step + tabs.length) % tabs.length], true);
+  });
+}
+
+function render() {
+  $('sync').hidden = $('remove').hidden = !applied;
+  $('noSync').hidden = Boolean(applied);
+  if (applied) $('offset').textContent = `${applied.offset > 0 ? '+' : ''}${applied.offset.toFixed(1)} s`;
+  renderTiming();
+  const wanted = readForm();
+  $('results').replaceChildren(...results.map((r) => {
+    const name = Object.assign(document.createElement('span'), { className: 'name', textContent: r.name || r.title });
+    const notes = [PROVIDERS.find((p) => p.id === r.provider)?.name];
+    if (r.hashMatch) notes.push('exact file match');
+    if (r.part) notes.push(`part ${r.part} of the movie only`);
+    if (r.fullSeason) notes.push('season pack');
+    if (r.hearingImpaired) notes.push('with sound descriptions');
+    if (r.machine) notes.push('machine translated');
+    const meta = Object.assign(document.createElement('span'), { className: 'meta', textContent: notes.filter(Boolean).join(' · ') });
+    const button = Object.assign(document.createElement('button'), { type: 'button', disabled: busy });
+    button.setAttribute('aria-pressed', String(applied?.id === r.id));
+    const have = saved.has(savedKey(r, wanted));
+    button.classList.toggle('saved', have);
+    meta.prepend(Object.assign(document.createElement('span'), { className: 'state', textContent: have ? 'Downloaded' : 'Not downloaded' }), flag(r.language), `${languageName(r.language)} · `);
+    button.append(name, meta);
+    button.addEventListener('click', () => use(r));
+    const li = document.createElement('li');
+    li.append(button);
+    return li;
+  }));
+}
+
+const seconds = (n) => `${Math.abs(n).toFixed(1)} s`;
+let following;
+
+/** Says how the delay check is going, and keeps asking while it listens. */
+function renderTiming() {
+  const t = applied?.timing;
+  const by = t?.moved ? applied.offset - t.from : 0;
+  const quiet = 'Use −0.5 s and +0.5 s instead.';
+  $('timing').textContent = !t ? '' : {
+    listening: `Comparing the subtitles with the voices. Keep watching, it usually takes one to two minutes of talking.${t.heard ? ` Listened for ${t.heard} s.` : ''}`,
+    done: t.moved ? `Moved the subtitles ${seconds(by)} ${by > 0 ? 'later' : 'earlier'} to match.` : 'The subtitles are in time.',
+    unsure: `Could not find the delay with certainty, so nothing was changed. These subtitles may be for another version. ${quiet}`,
+    silent: `SuperSubs cannot hear any sound in this video. ${quiet}`,
+    blocked: `This site does not let SuperSubs listen to the video. ${quiet}`
+  }[t.state] || '';
+  $('detect').disabled = t?.state === 'listening';
+  $('undo').hidden = !t?.moved;
+  clearTimeout(following);
+  if (t?.state === 'listening') following = setTimeout(() => timing(false), 2000);
+}
+
+async function timing(start) {
+  const id = applied?.id;
+  try {
+    const answer = await ask('timing', { start });
+    if (applied?.id !== id || busy) return;
+    applied = answer.applied;
+  } catch { return; } // turned off meanwhile
+  $('offset').textContent = `${applied.offset > 0 ? '+' : ''}${applied.offset.toFixed(1)} s`;
+  renderTiming();
+}
+
+/** auto: nobody picked this one, so another good match may take its place. */
+async function use(result, auto = false) {
+  setBusy(true);
+  say('Adding subtitles…');
+  try {
+    ({ applied } = await ask('apply', { result, media: readForm(), auto }));
+    say(`${languageName(result.language)} subtitles are on.`);
+  } catch (e) { say(e.message, true); }
+  saved = await savedKeys();
+  setBusy(false);
+  render();
+}
+
+/** Nothing is sent to a subtitle source before the user agrees. */
+function askConsent() {
+  $('consent').hidden = false;
+  for (const id of ['tabs', 'panels']) $(id).hidden = true;
+}
+$('agree').addEventListener('click', async () => {
+  await saveSettings({ consent: true });
+  $('consent').hidden = true;
+  for (const id of ['tabs', 'panels']) $(id).hidden = false;
+  find();
+});
+
+async function find() {
+  const wanted = readForm();
+  if (!wanted.title) return say('Type the name of the movie or series first.', true);
+  nameSearch();
+  openTab(tabs[0]);
+  setBusy(true);
+  say('Checking for subtitles…');
+  try {
+    const answer = await ask('search', { media: wanted });
+    if (answer.needsConsent) { askConsent(); setBusy(false); return say('One question before the first search.'); }
+    results = answer.results;
+    $('setup').hidden = !answer.needsSetup;
+    $('search').open = !results.length && !answer.needsSetup; // the name may need correcting
+    const { applyBest } = await getSettings();
+    const best = results.find((r) => r.id === answer.bestId);
+    if (answer.needsSetup) say('SuperSubs needs a free key from a subtitle service before it can search.');
+    else if (!results.length) say([...answer.errors, answer.errors.length ? '' : 'No subtitles found. Check the name, or add another language in Settings.'].filter(Boolean).join('\n'), answer.errors.length > 0);
+    else if (applyBest && best) { setBusy(false); return await use(best, true); }
+    else say([best ? 'Pick a subtitle.' : 'None of these is a sure match. Pick one.', ...answer.errors].join('\n'));
+  } catch (e) { say(e.message, true); }
+  setBusy(false);
+  render();
+}
+
+// One change at a time, always ending on the newest. The first one also sets up the sound.
+let boosting = false;
+async function boost() {
+  const text = () => { $('boostText').textContent = `${$('boost').value}%`; };
+  text();
+  if (boosting) return;
+  boosting = true;
+  try {
+    let sent;
+    while (sent !== $('boost').value) { sent = $('boost').value; await ask('volume', { boost: sent / 100 }); }
+  } catch (e) { $('boost').value = 100; text(); say(e.message, true); }
+  boosting = false;
+}
+$('boost').addEventListener('input', boost);
+
+async function shift(by) {
+  if (!applied) return;
+  try { ({ applied } = await ask('adjust', { offset: Math.round((applied.offset + by) * 10) / 10 })); } catch (e) { say(e.message, true); }
+  render();
+}
+
+$('form').addEventListener('submit', (e) => { e.preventDefault(); find(); });
+for (const id of ['settings', 'setup']) $(id).addEventListener('click', () => ask('openSettings').catch(() => {}));
+if (embedded) {
+  document.documentElement.classList.add('embedded');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ superSubs: 'close' }, '*'); });
+}
+$('earlier').addEventListener('click', () => shift(-0.5));
+$('later').addEventListener('click', () => shift(0.5));
+$('detect').addEventListener('click', () => timing(true));
+$('undo').addEventListener('click', () => shift(applied.timing.from - applied.offset));
+$('remove').addEventListener('click', async () => {
+  try { ({ applied } = await ask('adjust', { off: true })); say('Subtitles are off.'); } catch (e) { say(e.message, true); }
+  render();
+});
+
+const controls = ['size', 'font', 'edge', 'bold', 'color', 'background', 'opacity'];
+let sending = false;
+let waiting = null;
+
+function fillPosition(position) {
+  const { across, up } = toSliders(position);
+  $('across').value = across;
+  $('up').value = up;
+  $('resetPosition').disabled = !position;
+}
+function fillStyle(style) {
+  for (const id of controls) {
+    if (id === 'bold') $(id).checked = style[id];
+    else $(id).value = style[id];
+  }
+  labelStyle();
+}
+function labelStyle() {
+  $('sizeText').textContent = `${$('size').value}%`;
+  $('opacityText').textContent = `${$('opacity').value}%`;
+}
+
+/** Sliders fire many times a second. Send one change at a time and always end on the newest. */
+async function send(change) {
+  waiting = { ...waiting, ...change };
+  if (sending) return;
+  sending = true;
+  try {
+    while (waiting) { const next = waiting; waiting = null; await ask('style', next); }
+  } catch (e) { say(e.message, true); }
+  sending = false;
+}
+const sendStyle = () => send({ style: Object.fromEntries(controls.map((id) => [id, id === 'bold' ? $(id).checked : $(id).value])) });
+for (const id of controls) $(id).addEventListener('input', () => { labelStyle(); sendStyle(); });
+for (const id of ['across', 'up']) {
+  $(id).addEventListener('input', () => {
+    $('resetPosition').disabled = false;
+    send({ position: fromSliders($('across').value, $('up').value) });
+  });
+}
+followPosition((position) => { if (!sending) fillPosition(position); });
+$('resetStyle').addEventListener('click', () => { fillStyle(STYLE); sendStyle(); });
+$('resetPosition').addEventListener('click', () => { fillPosition(null); send({ position: null }); });
+
+async function start() {
+  // ?tab= lets the popup page be opened on its own for testing.
+  tabId = Number(new URLSearchParams(location.search).get('tab')) ||
+    (embedded ? await chrome.tabs.getCurrent() : (await chrome.tabs.query({ active: true, currentWindow: true }))[0])?.id;
+  let now;
+  try { now = await ask('detect'); } catch { now = { site: '', media: {}, hasVideo: false }; }
+  ({ media, applied } = now);
+  saved = await savedKeys();
+  $('volume').hidden = !now.hasVideo || now.excluded;
+  $('boost').value = Math.round((now.boost || 1) * 100);
+  $('boostText').textContent = `${$('boost').value}%`;
+  const isSite = now.site.includes('.') || now.site === 'localhost';
+  document.querySelector('footer').hidden = !isSite;
+  $('site').textContent = now.site;
+  $('exclude').checked = now.excluded;
+  $('exclude').addEventListener('change', async (e) => {
+    const { excludedSites } = await getSettings();
+    const rest = excludedSites.filter((s) => now.site !== s && !now.site.endsWith(`.${s}`));
+    if (e.target.checked && applied) await ask('adjust', { off: true }).catch(() => {});
+    await saveSettings({ excludedSites: e.target.checked ? [...rest, now.site] : rest });
+    location.reload();
+  });
+  for (const id of ['search', 'tabs', 'panels']) $(id).hidden = now.excluded;
+  if (now.style) { fillStyle(now.style); fillPosition(now.position); }
+  if (now.excluded) return say('SuperSubs is turned off on this site.');
+  if (now.last) { media = { ...media, ...now.last.media }; results = now.last.results; }
+  fillForm();
+  $('search').open = !media.title;
+  render();
+  $('results').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+  if (!now.hasVideo) return say('No video found on this page yet. Start the video, then open SuperSubs again.');
+  if (applied) return say(`${languageName(applied.language)} subtitles are on.`);
+  if (now.last && results.length) {
+    // Found in the background but not used yet: this click is the one that adds it.
+    const best = results.find((r) => r.id === now.last.bestId);
+    if (best && !now.last.used && (await getSettings()).applyBest) return use(best, true);
+    return say('Pick a subtitle.');
+  }
+  if (media.title) return find();
+  say('Type the name of the movie or series.');
+}
+start();

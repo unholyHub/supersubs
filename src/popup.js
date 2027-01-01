@@ -1,4 +1,4 @@
-import { getSettings, saveSettings, STYLE } from './lib/settings.js';
+import { getSettings, saveSettings, setHidden, STYLE } from './lib/settings.js';
 import { flag } from './lib/flags.js';
 import { languageName } from './lib/languages.js';
 import { toSliders, fromSliders, followPosition } from './lib/position.js';
@@ -15,6 +15,9 @@ let applied = null;
 let results = [];
 let busy = false;
 let saved = new Set();
+let hidden = [];
+let showingHidden = false;
+const isHidden = (r) => hidden.includes(r.id);
 
 async function ask(type, extra = {}) {
   const answer = await chrome.runtime.sendMessage({ type, tabId, ...extra });
@@ -60,7 +63,6 @@ function openTab(tab, focus = false) {
     t.tabIndex = t === tab ? 0 : -1;
     $(t.getAttribute('aria-controls')).hidden = t !== tab;
   }
-  $('own').hidden = tab !== tabs[0];
   if (focus) tab.focus();
 }
 for (const [i, tab] of tabs.entries()) {
@@ -77,16 +79,24 @@ function render() {
   if (applied) $('offset').textContent = `${applied.offset > 0 ? '+' : ''}${applied.offset.toFixed(1)} s`;
   renderTiming();
   const wanted = readForm();
-  $('results').replaceChildren(...results.map((r) => {
-    const name = Object.assign(document.createElement('span'), { className: 'name', textContent: r.name || r.title });
+  const nameOf = (r) => r.name || r.title;
+  const names = results.map(nameOf);
+  const gone = results.filter(isHidden).length;
+  if (!gone) showingHidden = false;
+  $('showHidden').hidden = !gone;
+  $('showHidden').textContent = showingHidden ? 'Done' : `${gone} hidden ${gone === 1 ? 'subtitle' : 'subtitles'}. Show`;
+  $('showHidden').setAttribute('aria-expanded', String(showingHidden));
+  $('results').replaceChildren(...results.filter((r) => showingHidden || !isHidden(r)).map((r) => {
+    const name = Object.assign(document.createElement('span'), { className: 'name', textContent: nameOf(r) });
     const notes = [[PROVIDERS.find((p) => p.id === r.provider)?.name, r.via && `(${r.via})`].filter(Boolean).join(' ')];
+    if (r.details && names.indexOf(nameOf(r)) !== names.lastIndexOf(nameOf(r))) notes.push(...r.details);
     if (r.hashMatch) notes.push('exact file match');
     if (r.part) notes.push(`part ${r.part} of the movie only`);
     if (r.fullSeason) notes.push('season pack');
     if (r.hearingImpaired) notes.push('with sound descriptions');
     if (r.machine) notes.push('machine translated');
     const meta = Object.assign(document.createElement('span'), { className: 'meta', textContent: notes.filter(Boolean).join(' · ') });
-    const button = Object.assign(document.createElement('button'), { type: 'button', disabled: busy });
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'pick', disabled: busy });
     button.setAttribute('aria-pressed', String(applied?.id === r.id));
     const have = saved.has(savedKey(r, wanted));
     button.classList.toggle('saved', have);
@@ -94,10 +104,33 @@ function render() {
     button.append(name, meta);
     button.addEventListener('click', () => use(r));
     const li = document.createElement('li');
-    li.append(button);
+    const off = isHidden(r);
+    const hide = Object.assign(document.createElement('button'), { type: 'button', className: 'hide', disabled: busy, textContent: off ? 'Bring back' : '×' });
+    if (!off) hide.title = 'Hide this subtitle from now on';
+    hide.setAttribute('aria-label', `${off ? 'Bring back' : 'Hide'} ${nameOf(r)}`);
+    hide.addEventListener('click', () => toggleHidden(r));
+    li.classList.toggle('gone', off);
+    li.append(button, hide);
     return li;
   }));
 }
+
+async function toggleHidden(r) {
+  const hide = !isHidden(r);
+  const buttons = () => [...$('results').querySelectorAll('.hide')];
+  const at = buttons().indexOf(document.activeElement);
+  const top = $('panels').scrollTop;
+  hidden = await setHidden(r.id, hide);
+  let message = hide ? 'Hidden from now on. You can bring it back at the end of the list.' : 'It is back in the list.';
+  if (hide && applied?.id === r.id) {
+    try { ({ applied } = await ask('adjust', { off: true })); message = `Hidden and turned off.${results.some((x) => !isHidden(x)) ? ' Pick another one.' : ''}`; } catch (e) { message = e.message; }
+  }
+  say(message);
+  render();
+  $('panels').scrollTop = top;
+  if (at >= 0) (buttons()[Math.min(at, buttons().length - 1)] || $('showHidden')).focus({ preventScroll: true });
+}
+$('showHidden').addEventListener('click', () => { showingHidden = !showingHidden; render(); });
 
 const seconds = (n) => `${Math.abs(n).toFixed(1)} s`;
 let following;
@@ -156,7 +189,7 @@ async function openFile(file) {
     const { cues, language, name } = await readLocal(file, readForm(), (await getSettings()).languages);
     ({ applied } = await ask('openFile', { cues, language, id: `file:${name}` }));
     $('guide').hidden = $('consent').hidden = true;
-    for (const id of ['search', 'tabs', 'panels']) $(id).hidden = false;
+    for (const id of ['search', 'tabs']) $(id).hidden = false;
     say(`${name} is on.`);
   } catch (e) { say(e.message, true); }
   setBusy(false);
@@ -165,7 +198,7 @@ async function openFile(file) {
 $('open').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', () => { openFile($('file').files[0]); $('file').value = ''; });
 document.addEventListener('dragover', (e) => e.preventDefault());
-document.addEventListener('drop', (e) => { e.preventDefault(); if (!$('own').hidden) openFile(e.dataTransfer.files[0]); });
+document.addEventListener('drop', (e) => { e.preventDefault(); if (!$('panels').hidden) openFile(e.dataTransfer.files[0]); });
 
 /** subsunacs.net has no way in for programs, so the user searches there and brings the file back. */
 $('site-search').addEventListener('click', async () => {
@@ -186,18 +219,20 @@ $('site-search').addEventListener('click', async () => {
 /** Without a key there is nothing to search with, so show only how to get one. */
 function showGuide() {
   $('guide').hidden = false;
-  for (const id of ['search', 'now', 'tabs', 'panels']) $(id).hidden = true;
+  for (const id of ['search', 'now', 'tabs']) $(id).hidden = true;
+  openTab($('tab-file')); // a file of their own works without a key
 }
 
 /** Nothing is sent to a subtitle source before the user agrees. */
 function askConsent() {
   $('consent').hidden = false;
-  for (const id of ['tabs', 'panels']) $(id).hidden = true;
+  $('tabs').hidden = true;
+  openTab($('tab-file')); // needs no agreement, since nothing is sent
 }
 $('agree').addEventListener('click', async () => {
   await saveSettings({ consent: true });
   $('consent').hidden = true;
-  for (const id of ['tabs', 'panels']) $(id).hidden = false;
+  $('tabs').hidden = false;
   find();
 });
 
@@ -213,11 +248,13 @@ async function find() {
     if (answer.needsConsent) { askConsent(); setBusy(false); return say('One question before the first search.'); }
     if (answer.needsSetup) { setBusy(false); return showGuide(); }
     results = answer.results;
+    ({ hidden } = await getSettings());
     $('search').open = !results.length; // the name may need correcting
     const { applyBest } = await getSettings();
     const best = results.find((r) => r.id === answer.bestId);
     if (!results.length) say([...answer.errors, answer.errors.length ? '' : 'No subtitles found. Check the name, or add another language in Settings.'].filter(Boolean).join('\n'), answer.errors.length > 0);
     else if (applyBest && best) { setBusy(false); return await use(best, true); }
+    else if (results.every(isHidden)) say(['You have hidden all subtitles for this. Bring one back below.', ...answer.errors].join('\n'));
     else say([best ? 'Pick a subtitle.' : 'None of these is a sure match. Pick one.', ...answer.errors].join('\n'));
   } catch (e) { say(e.message, true); }
   setBusy(false);
@@ -333,8 +370,8 @@ async function start() {
   });
   for (const id of ['search', 'tabs', 'panels']) $(id).hidden = now.excluded;
   if (now.style) { fillStyle(now.style); fillPosition(now.position); }
-  $('own').hidden = now.excluded;
-  $('site-search').hidden = !(await getSettings()).languages.includes('bg');
+  ({ hidden } = await getSettings());
+  $('other-site').hidden = !(await getSettings()).languages.includes('bg');
   if (now.excluded) return say('SuperSubs is turned off on this site.');
   if (!applied && !hasKey(await getSettings())) { fillForm(); return showGuide(); }
   if (now.last) { media = { ...media, ...now.last.media }; results = now.last.results; }
@@ -348,7 +385,7 @@ async function start() {
     // Found in the background but not used yet: this click is the one that adds it.
     const best = results.find((r) => r.id === now.last.bestId);
     if (best && !now.last.used && (await getSettings()).applyBest) return use(best, true);
-    return say('Pick a subtitle.');
+    return say(results.every(isHidden) ? 'You have hidden all subtitles for this. Bring one back below.' : 'Pick a subtitle.');
   }
   if (media.title) return find();
   say('Type the name of the movie or series.');

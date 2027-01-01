@@ -38,6 +38,9 @@ async function readTab(tabId) {
   return { top, withVideo, url: frames.find((f) => f.frameId === 0)?.url || '' };
 }
 
+/** The one to use without asking: the first sure match that the user has not hidden. */
+const bestOf = (results, { hidden }) => results.find((r) => r.confident && !hidden.includes(r.id)) || null;
+
 async function detect({ tabId }) {
   const settings = await getSettings();
   const { top, withVideo, url } = await readTab(tabId);
@@ -59,7 +62,7 @@ async function detect({ tabId }) {
     media,
     style: settings.style,
     position: settings.position,
-    last: last && last.url === url && last.pageTitle === top?.page.documentTitle ? last : null
+    last: last && last.url === url && last.pageTitle === top?.page.documentTitle ? { ...last, bestId: bestOf(last.results, settings)?.id || null } : null
   };
 }
 
@@ -74,14 +77,14 @@ async function search({ tabId, media }) {
     full.movieHash = await chrome.tabs.sendMessage(tabId, { type: 'hash' }, { frameId: withVideo.frameId }).catch(() => null);
   }
   const answer = await searchAll(full, settings);
-  const best = answer.results.find((r) => r.confident) || null;
+  const best = bestOf(answer.results, settings);
   const last = { url, pageTitle: top?.page.documentTitle, media: full, ...answer, results: answer.results.slice(0, 100), bestId: best?.id || null };
   if (!answer.needsSetup) await chrome.storage.session.set({ [`tab:${tabId}`]: last });
   return last;
 }
 
 /** Others to fall back on when a file turns out to be unreadable. Each try can cost a download. */
-const backups = (results, best) => results.filter((r) => r !== best && r.confident && r.language === best.language).slice(0, 2);
+const backups = (results, best, { hidden }) => results.filter((r) => r !== best && r.confident && !hidden.includes(r.id) && r.language === best.language).slice(0, 2);
 
 async function apply({ tabId, result: wanted, media, auto }) {
   const settings = await getSettings();
@@ -90,7 +93,7 @@ async function apply({ tabId, result: wanted, media, auto }) {
   if (!withVideo) throw new Error('There is no video on this page yet. Start it, then try again.');
   const key = `tab:${tabId}`;
   const { [key]: last } = await chrome.storage.session.get(key);
-  const tries = [wanted, ...(auto ? backups(last?.results || [], last?.results.find((r) => r.id === wanted.id) || wanted) : [])];
+  const tries = [wanted, ...(auto ? backups(last?.results || [], last?.results.find((r) => r.id === wanted.id) || wanted, settings) : [])];
   let result;
   let cues;
   let problem;
@@ -244,7 +247,7 @@ async function videoStarted({ duration }, sender) {
   const { results, bestId } = now.last || await search({ tabId, media: now.media });
   const best = results.find((r) => r.id === bestId);
   if (settings.automatic && best) await apply({ tabId, result: best, media: now.media, auto: true });
-  return { count: results.length };
+  return { count: results.filter((r) => !settings.hidden.includes(r.id)).length };
 }
 
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(`tab:${tabId}`));

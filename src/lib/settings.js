@@ -16,6 +16,7 @@ const DEFAULTS = {
   style: null,            // see STYLE below
   position: null,         // where the user dragged the subtitles to, or null
   excludedSites: [],
+  hidden: [],             // ids of subtitles the user removed from the list, oldest first
   opensubtitlesKey: '', opensubtitlesUser: '', opensubtitlesPassword: '',
   subdlKey: '', subsourceKey: '',
   bazarrUrl: '', bazarrKey: ''   // the user's own Bazarr+ server
@@ -53,6 +54,14 @@ export async function getSettings() {
   return s;
 }
 export const saveSettings = (values) => chrome.storage.local.set(values);
+
+/** Hide a subtitle for good, or bring it back. Returns the new list. */
+export async function setHidden(id, hide) {
+  const rest = (await getSettings()).hidden.filter((h) => h !== id);
+  const hidden = hide ? [...rest, id].slice(-2000) : rest;
+  await saveSettings({ hidden });
+  return hidden;
+}
 
 export const siteOf = (url) => {
   try { return new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; }

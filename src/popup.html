@@ -32,9 +32,10 @@
   <button type="button" role="tab" id="tab-timing" aria-controls="panel-timing" aria-selected="false" tabindex="-1">Timing</button>
   <button type="button" role="tab" id="tab-sound" aria-controls="panel-sound" aria-selected="false" tabindex="-1">Sound</button>
   <button type="button" role="tab" id="tab-style" aria-controls="panel-style" aria-selected="false" tabindex="-1">Style</button>
+  <button type="button" role="tab" id="tab-file" aria-controls="panel-file" aria-selected="false" tabindex="-1">File</button>
 </div>
 <div id="panels">
-  <div role="tabpanel" id="panel-subtitles" aria-labelledby="tab-subtitles"><ul id="results" aria-label="Available online subtitles"></ul></div>
+  <div role="tabpanel" id="panel-subtitles" aria-labelledby="tab-subtitles"><ul id="results" aria-label="Available online subtitles"></ul><button id="showHidden" type="button" aria-expanded="false" hidden></button></div>
   <div role="tabpanel" id="panel-timing" aria-labelledby="tab-timing" hidden>
     <p class="dim" id="noSync">Add a subtitle first. Then you can move it earlier or later here.</p>
     <div id="sync" hidden>
@@ -73,11 +74,19 @@
     <button id="resetStyle" type="button">Reset style</button>
   </div>
   </div>
-</div>
-<div id="own" hidden>
-  <button id="open" type="button" title="SRT, VTT, ASS, SUB, ZIP or RAR. You can also drop the file on this menu.">Open subtitle file</button>
-  <button id="site-search" type="button" title="Opens subsunacs.net in a new tab and copies the name" hidden>Find on subsunacs.net</button>
-  <input id="file" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.zip,.rar" tabindex="-1" hidden>
+  <div role="tabpanel" id="panel-file" aria-labelledby="tab-file" hidden>
+    <section>
+      <h2>A file on this computer</h2>
+      <p class="dim">SRT, VTT, ASS, SUB, ZIP or RAR. You can also drop the file on this menu.</p>
+      <button id="open" type="button" class="primary">Open subtitle file</button>
+      <input id="file" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt,.zip,.rar" tabindex="-1" hidden>
+    </section>
+    <section id="other-site" hidden>
+      <h2>subsunacs.net</h2>
+      <p class="dim">Copies the name and opens the site in a new tab. Download a subtitle there, then open it here.</p>
+      <button id="site-search" type="button">Find on subsunacs.net</button>
+    </section>
+  </div>
 </div>
 <footer><label class="check"><input id="exclude" type="checkbox"><span>Turn off on <span id="site">this site</span></span></label></footer>
 <script type="module" src="popup.js"></script>

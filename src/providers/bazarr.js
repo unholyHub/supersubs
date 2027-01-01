@@ -73,6 +73,8 @@ export function toResult(item, languages) {
   const via = String(a.uploader?.name || '').split(':')[0];
   const release = String(a.release || file.file_name || '');
   const parsed = parseTitle(release);
+  const by = String(a.uploader?.name || '').split(':').slice(1).join(':').trim();
+  const number = /(\d{2,})\D*$/.exec(a.url || '')?.[1];
   return {
     provider: id,
     // File numbers start over when the server restarts, so they cannot name a saved subtitle.
@@ -92,7 +94,9 @@ export function toResult(item, languages) {
     hearingImpaired: Boolean(a.hearing_impaired),
     machine: Boolean(a.ai_translated || a.machine_translated),
     trusted: Boolean(a.from_trusted),
-    hashMatch: false
+    hashMatch: false,
+    // Some sites name every file after the movie. These tell such results apart.
+    details: [by && by !== via && `by ${by.slice(0, 40)}`, Number(a.fps) && `${Number(a.fps)} fps`, number && `no. ${number}`].filter(Boolean)
   };
 }
 

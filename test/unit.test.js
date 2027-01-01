@@ -213,6 +213,7 @@ test('Bazarr+', () => {
   const item = (release, more = {}) => ({ attributes: { language: 'bg', subtitle_id: '9', release, uploader: { name: 'subdl:pesho' }, files: [{ file_id: 1 }], feature_details: { title: 'Dark' }, ...more } });
   const r = toResult(item('Dark.S01E03.1080p.WEB'), ['bg']);
   assert.deepEqual([r.id, r.via, r.season, r.episode], ['bazarr:subdl:9', 'subdl', 1, 3]);
+  assert.deepEqual(toResult(item('x', { fps: 23.976, url: 'http://subs.example/index.php?act=download&sid=ab1&attach_id=81234' }), ['bg']).details, ['by pesho', '23.976 fps', 'no. 81234']);
   assert.equal(toResult(item('x', { language: 'pt-BR' }), ['en', 'pt-br']).language, 'pt-br');
   assert.equal(toResult(item('x', { foreign_parts_only: true }), ['bg']), null);
   // Its title repeats the question, so another film must not pass for a sure match.

@@ -288,6 +288,16 @@ test('the Firefox manifest', async () => {
   assert.deepEqual(made.content_scripts, chrome.content_scripts);
 });
 
+test('the Edge and Opera manifest has no pop-up blocker', async () => {
+  const { withoutBlocker } = await import('../build.js');
+  const chrome = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url)));
+  const made = withoutBlocker(chrome);
+  const files = made.content_scripts.flatMap((s) => s.js);
+  assert.ok(!files.includes('src/popups.js') && !files.includes('src/player-click.js'));
+  assert.equal(made.content_scripts.length, chrome.content_scripts.length - 2);
+  assert.deepEqual(made.permissions, chrome.permissions);
+});
+
 test('a server of your own may use http only nearby', () => {
   for (const near of ['localhost:6767', '127.0.0.1:6767', '192.168.1.5:6767/', 'http://10.0.0.2', 'nas:6767', 'http://nas.local', '[::1]:6767', '[fd00::1]:6767', '100.100.1.2', 'https://subs.example.com']) assert.ok(cleanAddress(near), near);
   for (const far of ['http://subs.example.com', 'subs.example.com:6767', 'http://8.8.8.8:6767', 'http://172.32.0.1', 'http://[2001:db8::1]']) assert.equal(cleanAddress(far), null, far);

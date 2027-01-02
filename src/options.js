@@ -76,6 +76,8 @@ for (const id of ['playerButton', 'autoSearch', 'applyBest', 'automatic', 'autoT
   $(id).checked = settings[id];
   $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
 }
+// Some stores get a version without the pop-up blocker, see build.js.
+$('popupBlocking').hidden = !chrome.runtime.getManifest().content_scripts.some((s) => s.js.includes('src/popups.js'));
 $('minMinutes').value = settings.minMinutes;
 $('minMinutes').addEventListener('change', () => save({ minMinutes: Math.max(0, Number($('minMinutes').value) || 0) }));
 for (const id of ['subdlKey', 'subsourceKey', 'opensubtitlesKey', 'opensubtitlesUser', 'opensubtitlesPassword', 'bazarrKey']) {

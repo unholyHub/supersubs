@@ -1,5 +1,6 @@
-// Makes the Firefox version in dist/firefox. Both browsers run the same files in src. Only the
-// manifest differs, and it is made here from manifest.json, which stays the one for Chrome.
+// Makes the version for another browser in dist/<browser>: firefox, edge or opera. All browsers run
+// the same files in src. The manifest differs, and it is made here from manifest.json, which stays
+// the one for Chrome.
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -27,13 +28,26 @@ export function forFirefox(chrome) {
   };
 }
 
+/** The stores of Edge and Opera ask for one narrow purpose, so the pop-up blocker stays out of these versions. */
+const BLOCKER = ['src/popups.js', 'src/player-click.js'];
+export function withoutBlocker(chrome) {
+  const { $schema, ...rest } = chrome;
+  return { ...rest, content_scripts: rest.content_scripts.filter((s) => !s.js.some((file) => BLOCKER.includes(file))) };
+}
+
+const VERSIONS = { firefox: [forFirefox, []], edge: [withoutBlocker, BLOCKER], opera: [withoutBlocker, BLOCKER] };
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const browser = process.argv[2] || 'firefox';
+  if (!Object.hasOwn(VERSIONS, browser)) throw new Error(`Choose one of: ${Object.keys(VERSIONS).join(', ')}`);
+  const [change, leaveOut] = VERSIONS[browser];
   const root = new URL('./', import.meta.url);
-  const out = new URL('dist/firefox/', root);
-  const manifest = forFirefox(JSON.parse(await readFile(new URL('manifest.json', root), 'utf8')));
+  const out = new URL(`dist/${browser}/`, root);
+  const manifest = change(JSON.parse(await readFile(new URL('manifest.json', root), 'utf8')));
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
   for (const folder of ['icons', 'src']) await cp(new URL(folder, root), new URL(folder, out), { recursive: true });
+  for (const file of leaveOut) await rm(new URL(file, out));
   await writeFile(new URL('manifest.json', out), `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`SuperSubs ${manifest.version} for Firefox is in dist/firefox`);
+  console.log(`SuperSubs ${manifest.version} for ${browser} is in dist/${browser}`);
 }

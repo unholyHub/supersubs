@@ -1,6 +1,6 @@
 # SuperSubs
 
-Chrome and Firefox extension that finds subtitles in your language and shows them inside a site's own video player.
+Chrome, Edge, Opera and Firefox extension that finds subtitles in your language and shows them inside a site's own video player.
 
 ## Try it
 
@@ -20,7 +20,15 @@ To build the package for addons.mozilla.org, zip the contents of `dist/firefox`,
 
 The Firefox version cannot boost the volume of a video file that comes from another server, and does not run in private windows. `build.js` says why.
 
-Both browsers run the same files. `build.js` only makes another manifest, and `src/lib/browser.js` tells the browsers apart. In Firefox the menu inside a player can use little more than messages and storage, so anything else goes through `background.js`.
+### In Edge and Opera
+
+Both can load this folder the way Chrome does, from `edge://extensions` or `opera://extensions`.
+
+Their stores get a version of their own, because both ask for one narrow purpose: `npm run edge` and `npm run opera` write it to `dist/edge` and `dist/opera`, without the pop-up blocker (`src/popups.js`, `src/player-click.js` and its switch in Settings). To build a package, zip the contents of that folder, with `manifest.json` at the top.
+
+### One set of files
+
+All browsers run the same files. `build.js` only makes another manifest, and `src/lib/browser.js` tells the browsers apart. In Firefox the menu inside a player can use little more than messages and storage, so anything else goes through `background.js`.
 
 ## How it is put together
 

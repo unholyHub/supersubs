@@ -17,7 +17,9 @@ input:not([type=checkbox], [type=range]), select { color:var(--fg); background:#
 input:not([type=checkbox], [type=range]):focus, select:focus { outline:none; border-color:#6ba5ec; box-shadow:0 0 6px #4a8be0; }
 input[type=range] { appearance:none; display:block; width:100%; height:22px; margin:0; padding:0; border:0; background:none; cursor:pointer; }
 input[type=range]::-webkit-slider-runnable-track { height:8px; border:1px solid #101114; border-radius:5px; background:linear-gradient(#16181c, #33373f); box-shadow:0 1px rgba(255,255,255,.12); }
+input[type=range]::-moz-range-track { box-sizing:border-box; height:8px; border:1px solid #101114; border-radius:5px; background:linear-gradient(#16181c, #33373f); box-shadow:0 1px rgba(255,255,255,.12); }
 input[type=range]::-webkit-slider-thumb { appearance:none; width:20px; height:20px; margin-top:-7px; border:1px solid #14161a; border-radius:50%; background:linear-gradient(#fff, #b4b9c3); box-shadow:0 1px 3px rgba(0,0,0,.6), inset 0 1px #fff; }
+input[type=range]::-moz-range-thumb { width:20px; height:20px; box-sizing:border-box; border:1px solid #14161a; border-radius:50%; background:linear-gradient(#fff, #b4b9c3); box-shadow:0 1px 3px rgba(0,0,0,.6), inset 0 1px #fff; }
 
 #search { flex:none; border-bottom:1px solid var(--line); box-shadow:0 1px rgba(255,255,255,.06); }
 summary { display:flex; align-items:center; gap:10px; padding:8px 12px; cursor:pointer; list-style:none; }
@@ -79,7 +81,7 @@ i.flag { display:inline-flex; align-items:center; justify-content:center; font:7
 #sync { display:grid; gap:12px; }
 .step { display:grid; grid-template-columns:1fr 90px 1fr; gap:8px; align-items:center; } .step button { padding:9px; font-size:14px; }
 #offset { text-align:center; font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
-#timing { color:var(--dim); } #timing:empty { display:none; } #undo { justify-self:start; }
+#timing { color:var(--dim); } #timing:empty { display:none; } #undo, #findFit { justify-self:start; }
 #volume { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:baseline; } #volume input, #volume p, #unlock { grid-column:1/-1; } #unlock p { max-width:none; margin:0 0 8px; }
 #volume label { font-weight:700; } #boostText { font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
 

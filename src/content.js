@@ -25,7 +25,8 @@
     for (const el of root.querySelectorAll('*')) {
       if (el instanceof HTMLVideoElement) out.push(el);
       // Chrome throws here for anything but HTML elements, such as an icon's <svg>.
-      const shadow = el instanceof HTMLElement && chrome.dom?.openOrClosedShadowRoot?.(el);
+      // Firefox has it on the element itself.
+      const shadow = el instanceof HTMLElement && (chrome.dom?.openOrClosedShadowRoot?.(el) || el.openOrClosedShadowRoot);
       if (shadow) findVideos(shadow, out);
     }
     return out;
@@ -89,14 +90,14 @@
 
   function applied(video) {
     const s = state.get(video);
-    return s?.cues.length ? { id: s.id, language: s.language, offset: s.offset, timing: s.timing } : null;
+    return s?.cues.length ? { id: s.id, language: s.language, offset: s.offset, rate: s.rate, timing: s.timing } : null;
   }
 
   function describe() {
     const video = mainVideo();
     return {
       page: readPage(),
-      video: video && { src: video.currentSrc || video.src || '', weight: weight(video), applied: applied(video), boost: superSubsBoost.get(video), sound: superSubsBoost.status(video) }
+      video: video && { src: video.currentSrc || video.src || '', duration: lengthOf(video), weight: weight(video), applied: applied(video), boost: superSubsBoost.get(video), sound: superSubsBoost.status(video) }
     };
   }
 
@@ -133,9 +134,9 @@
     s.top = new Set();
     for (const cue of [...(s.track.cues || [])]) s.track.removeCue(cue);
     for (const c of s.cues) {
-      const end = c.end + s.offset;
+      const end = c.end * s.rate + s.offset;
       if (end <= 0) continue;
-      const cue = new VTTCue(Math.max(0, c.start + s.offset), end, c.text);
+      const cue = new VTTCue(Math.max(0, c.start * s.rate + s.offset), end, c.text);
       if (c.top) s.top.add(cue);
       s.track.addCue(cue);
     }
@@ -144,27 +145,46 @@
   }
 
   /** Check the delay. s.timing tells the menu how it is going. */
-  function checkTiming(video, s, byHand) {
+  function checkTiming(video, s, byHand, soon = false) {
     s.listener?.stop();
     const own = Object.values(s.tracks);
     const references = [...video.textTracks]
       .filter((t) => !own.includes(t) && /^(?:subtitles|captions)$/.test(t.kind) && t.cues?.length)
       .map((t) => [...t.cues].map((c) => ({ start: c.startTime, end: c.endTime, text: c.text || '' })));
-    s.timing = { state: 'listening', byHand };
-    s.listener = superSubsSync.listen(video, s.cues, references, (state, offset) => {
+    s.timing = { state: 'listening', byHand, tries: Boolean(s.swap) };
+    let others = [];
+    const askOthers = async () => {
+      const mine = s.listener;
+      const answer = await chrome.runtime.sendMessage({ type: 'others', id: s.id, duration: lengthOf(video) }).catch(() => null);
+      if (s.listener !== mine || mine.state !== 'listening') return;
+      others = answer?.list || [];
+      s.timing.others = others.length;
+      mine.add(others.map((o) => o.cues));
+    };
+    const mine = superSubsSync.listen(video, s.cues, references, (state, found) => {
       const from = s.offset;
-      // A few tenths is within the error of the check, so leave good timing alone.
-      const moved = state === 'done' && Math.abs(offset - from) >= 0.4;
-      s.timing = { state, byHand, moved, from };
-      if (moved) { s.offset = offset; draw(s, video); }
+      const fromRate = s.rate;
+      const other = others[found?.index - 1];
+      if (other) {
+        Object.assign(s, { cues: other.cues, id: other.id, key: other.key, offset: found.offset, rate: found.rate, swap: false });
+        s.timing = { state, byHand, swapped: true };
+        draw(s, video);
+        chrome.runtime.sendMessage({ type: 'fitted', id: s.id }).catch(() => {});
+      } else {
+        // A few tenths is within the error of the check, so leave good timing alone.
+        const moved = state === 'done' && (Math.abs(found.offset - from) >= 0.4 || found.rate !== s.rate);
+        s.timing = { state, byHand, moved, from, fromRate, others: others.length };
+        if (moved) { s.offset = found.offset; s.rate = found.rate; draw(s, video); }
+      }
       if (state === 'done') keepTiming(video, s);
-    });
+    }, s.swap ? askOthers : null, soon);
+    s.listener = mine;
   }
   const lengthOf = (video) => (Number.isFinite(video.duration) ? Math.round(video.duration) : 0);
 
   /** The delay is right now. Remember it for this subtitle and this length of video. */
   function keepTiming(video, s, hand = false) {
-    if (chrome.runtime?.id) chrome.runtime.sendMessage({ type: 'timed', key: s.key, duration: lengthOf(video), offset: s.offset, hand }).catch(() => {});
+    if (chrome.runtime?.id) chrome.runtime.sendMessage({ type: 'timed', key: s.key, duration: lengthOf(video), offset: s.offset, rate: s.rate, hand }).catch(() => {});
   }
   /**
    * The delay from last time. The length of a stream can change a little from one load to the next,
@@ -175,7 +195,7 @@
     const away = (t) => (length ? Math.abs(t.duration - length) : 0);
     const [nearest] = [...timings].sort((a, b) => away(a) - away(b));
     if (!nearest || away(nearest) > 15) return null;
-    return { offset: nearest.offset, sure: nearest.hand || (length > 0 && away(nearest) < 2) };
+    return { offset: nearest.offset, rate: nearest.rate || 1, sure: nearest.hand || (length > 0 && away(nearest) < 2) };
   }
   function stopTiming(s) {
     s.listener?.stop();
@@ -204,7 +224,7 @@
     s.track.mode = 'hidden'; // cues are only readable while a track is not disabled
     const before = timingFrom(message.timings, video);
     Object.assign(s, {
-      cues: message.cues, offset: before?.offset || 0, key: message.key, id: message.id, language: message.language,
+      cues: message.cues, offset: before?.offset || 0, rate: before?.rate || 1, swap: message.swap, key: message.key, id: message.id, language: message.language,
       src: video.currentSrc, duration: video.duration, style: message.style, position: message.position
     });
     draw(s, video);
@@ -255,11 +275,12 @@
       case 'offset': reply(change((s, video) => {
         stopTiming(s); // the user's own choice wins
         s.offset = message.offset;
+        if (message.rate) s.rate = message.rate;
         s.timing = { state: 'kept' };
         draw(s, video);
         keepTiming(video, s, true);
       })); break;
-      case 'timing': reply(change((s, video) => { if (message.start) checkTiming(video, s, true); })); break;
+      case 'timing': reply(change((s, video) => { if (message.start) { s.swap ||= message.swap; checkTiming(video, s, true, message.swap); } })); break;
       case 'style': reply(change((s, video) => {
         s.style = message.style;
         s.position = message.position;

@@ -1,5 +1,6 @@
 import { getSettings, saveSettings, cleanStyle, siteOf, CACHE } from './lib/settings.js';
 import { flag } from './lib/flags.js';
+import { BROWSER } from './lib/browser.js';
 import { LANGUAGES, languageName } from './lib/languages.js';
 import { toSliders, fromSliders, followPosition } from './lib/position.js';
 import { PROVIDERS, hasKey } from './lib/search.js';
@@ -71,7 +72,7 @@ $('addSite').addEventListener('click', async () => {
   $('site').value = '';
   renderSites();
 });
-for (const id of ['playerButton', 'autoSearch', 'applyBest', 'automatic', 'autoTiming', 'smooth', 'anyLayout', 'keepBright', 'blockPopups', 'hideAds']) {
+for (const id of ['playerButton', 'autoSearch', 'applyBest', 'automatic', 'autoTiming', 'tryOthers', 'smooth', 'anyLayout', 'keepBright', 'blockPopups', 'hideAds']) {
   $(id).checked = settings[id];
   $(id).addEventListener('change', () => save({ [id]: $(id).checked }));
 }
@@ -204,7 +205,7 @@ for (const button of document.querySelectorAll('[data-test]')) {
       if (!origin) return show('Type the address of your server first, such as http://localhost:6767.', 'bad');
       if (!typed.bazarrKey) return show('Paste a key first.', 'bad');
       // Chrome asks the user. It only does so straight after a click, so nothing may come before this.
-      if (!await chrome.permissions.request({ origins: [origin] })) return show('Chrome needs your permission to reach that address.', 'bad');
+      if (!await chrome.permissions.request({ origins: [origin] })) return show(`${BROWSER} needs your permission to reach that address.`, 'bad');
     }
     if (!provider.configured(typed)) return show('Paste a key first.', 'bad');
     button.disabled = true;

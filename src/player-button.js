@@ -26,7 +26,9 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
   function build() {
     host = document.createElement('super-subs-button');
     const root = host.attachShadow({ mode: 'closed' });
-    root.innerHTML = `<style>
+    // Not a <style> element: in Firefox, a site's own security rules can block that.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`
       button { all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:center; position:relative;
         width:100%; height:100%; cursor:pointer; color:#fff; border-radius:6px; }
       button:hover { background:rgba(255,255,255,.16); }
@@ -34,9 +36,9 @@ globalThis.superSubsButton = function superSubsButton({ mainVideo }) {
       svg { width:min(30px,84%); height:min(30px,84%); }
       i { position:absolute; top:4%; right:2%; width:9px; height:9px; border-radius:50%; background:#3ddc84; box-shadow:0 0 0 2px #111; }
       i.todo { background:#ff8a3d; }
-      i[hidden] { display:none; }
-    </style>
-    <button type="button"><svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="26" fill="#2f5bea"/><path d="M50 28v44l38-22z" fill="#fff"/><rect x="20" y="84" width="55" height="11" rx="5.5" fill="#fff"/><rect x="81" y="84" width="27" height="11" rx="5.5" fill="#aebffa"/><rect x="34" y="102" width="60" height="11" rx="5.5" fill="#fff"/></svg><i hidden></i></button>`;
+      i[hidden] { display:none; }`);
+    root.adoptedStyleSheets = [sheet];
+    root.innerHTML = `<button type="button"><svg viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="26" fill="#2f5bea"/><path d="M50 28v44l38-22z" fill="#fff"/><rect x="20" y="84" width="55" height="11" rx="5.5" fill="#fff"/><rect x="81" y="84" width="27" height="11" rx="5.5" fill="#aebffa"/><rect x="34" y="102" width="60" height="11" rx="5.5" fill="#fff"/></svg><i hidden></i></button>`;
     button = root.querySelector('button');
     label();
     for (const type of ['keydown', 'keyup']) host.addEventListener(type, (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });

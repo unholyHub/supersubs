@@ -2,6 +2,7 @@
 // like OpenSubtitles.com does, and asks every subtitle source that is set up there.
 import { request, bytesOf } from './http.js';
 import { parseTitle } from '../lib/identify.js';
+import { BROWSER } from '../lib/browser.js';
 
 const NAME = 'Bazarr+';
 const SEARCH_SECONDS = 15;
@@ -29,7 +30,7 @@ export const originOf = (address) => {
 
 async function call(settings, path, { headers, timeout, ...init } = {}) {
   const origins = [originOf(settings.bazarrUrl)];
-  if (!await chrome.permissions.contains({ origins })) throw new Error(`Chrome does not let SuperSubs reach ${NAME} yet. Click Test ${NAME} in Settings.`);
+  if (!await chrome.permissions.contains({ origins })) throw new Error(`${BROWSER} does not let SuperSubs reach ${NAME} yet. Click Test ${NAME} in Settings.`);
   const r = await request(NAME, `${cleanAddress(settings.bazarrUrl)}/api/v1/${path}`, {
     ...init, timeout, redirect: 'error', // a redirect could carry the key somewhere else
     headers: { 'Api-Key': settings.bazarrKey, Accept: 'application/json', ...headers }

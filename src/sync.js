@@ -7,6 +7,7 @@ globalThis.superSubsSync = (() => {
   const SOUND = { range: 30, minMatch: 0.35, minLead: 0.17, minLines: 10 };
   const TEXT = { range: 60, minMatch: 0.5, minLead: 0.17, minLines: 10 };
   const ENOUGH = 300; // give up after hearing this many seconds
+  const TRY_OTHERS = 60; // ask for other subtitles when these have not matched by then
   const QUIET = -83; // dB
 
   /** Sound effects and lyrics in brackets or notes are not speech. */
@@ -63,8 +64,23 @@ globalThis.superSubsSync = (() => {
     return match(values, cues, TEXT);
   }
 
+  // European discs and TV show films at 25 pictures a second instead of 23.976, so their
+  // subtitles run 4% faster. Each subtitle is tried at its own speed and at the other two.
+  const RATES = [1, 24000 / 1001 / 25, 25 / (24000 / 1001)];
+  const entriesOf = (cues, index) => RATES.map((rate) => ({
+    index, rate, cues: rate === 1 ? cues : cues.map((c) => ({ ...c, start: c.start * rate, end: c.end * rate }))
+  }));
+
+  /** The entry that fits best, if any surely does. The one on screen stays unless another is clearly better. */
+  function pick(entries, compare) {
+    const sure = entries.map((e) => ({ index: e.index, rate: e.rate, ...compare(e.cues) })).filter((m) => m.sure).sort((a, b) => b.fit - a.fit);
+    if (!sure.length) return null;
+    const near = sure.filter((m) => m.fit >= sure[0].fit - 0.03);
+    return near.sort((a, b) => a.index - b.index || Number(b.rate === 1) - Number(a.rate === 1))[0];
+  }
+
   /** Collects loudness readings and decides when there is enough to be sure. */
-  function collector(cues) {
+  function collector(entries) {
     const sums = new Map();
     let recent = [];
     let judged = 0;
@@ -83,19 +99,25 @@ globalThis.superSubsSync = (() => {
         const old = sums.get(bin);
         sums.set(bin, old === undefined ? change : (old + change) / 2);
       },
-      /** The shift in seconds, or null while unsure. It has to come out the same three times. */
+      /** { index, rate, offset }, or null while unsure. It has to come out the same three times. */
       judge() {
         if (sums.size < 400 || sums.size - judged < 50) return null;
         judged = sums.size;
-        const m = match(sums, cues);
-        same = m.sure ? [...same, m.offset].slice(-3) : [];
-        return same.length === 3 && Math.max(...same) - Math.min(...same) <= 0.3 ? m.offset : null;
+        const m = pick(entries, (cues) => match(sums, cues));
+        if (m && same.length && (m.index !== same[0].index || m.rate !== same[0].rate)) same = [];
+        same = m ? [...same, m].slice(-3) : [];
+        const offsets = same.map((x) => x.offset);
+        return same.length === 3 && Math.max(...offsets) - Math.min(...offsets) <= 0.3 ? m : null;
       }
     };
   }
 
-  /** Listens while the video plays. finish(state, offset) is called once. */
-  function listen(video, cues, references, finish) {
+  /**
+   * Listens while the video plays. finish(state, match) is called once. askOthers() is called when
+   * the subtitles do not seem to fit. Answer it with status.add([cues, ...]), also when there are
+   * none. match.index is 0 for the first subtitles, 1 for the first of the others, and so on.
+   */
+  function listen(video, cues, references, finish, askOthers = null, soon = false) {
     const status = { state: 'listening', heard: 0 };
     let context;
     let stream;
@@ -107,15 +129,38 @@ globalThis.superSubsSync = (() => {
       context?.close().catch(() => {});
       context = stream = null;
     };
-    const end = (state, offset) => { stop(); status.state = state; finish(state, offset); };
+    const end = (state, found) => { stop(); status.state = state; finish(state, found); };
     status.stop = () => { stop(); if (status.state === 'listening') status.state = 'stopped'; };
 
-    for (const reference of references) {
-      const m = matchText(reference, cues);
-      if (m.sure) { end('done', m.offset); return status; }
-    }
+    const entries = entriesOf(cues, 0);
+    const readOwn = (list) => {
+      for (const reference of references) {
+        const m = pick(list, (c) => matchText(reference, c));
+        if (m) return m;
+      }
+      return null;
+    };
+    const own = readOwn(entries);
+    if (own) { end('done', own); return status; }
 
-    const ears = collector(cues);
+    let asked = !askOthers;
+    let waiting = false; // for the others, which the site's own subtitles can judge without any sound
+    const ask = () => {
+      asked = true;
+      waiting = references.length > 0;
+      setTimeout(() => { if (status.state === 'listening') askOthers(); });
+      setTimeout(() => { waiting = false; }, 45000);
+    };
+    status.add = (others) => {
+      waiting = false;
+      if (status.state !== 'listening') return;
+      const more = others.flatMap((c, i) => entriesOf(c, i + 1));
+      entries.push(...more);
+      const m = readOwn(more);
+      if (m) end('done', m);
+    };
+
+    const ears = collector(entries);
     let analyser;
     let samples;
     const connect = () => {
@@ -134,6 +179,8 @@ globalThis.superSubsSync = (() => {
       if (!chrome.runtime?.id || !video.isConnected) return status.stop();
       if (video.paused || video.seeking || video.readyState < 3) return;
       playing += 0.05;
+      if (!asked && (references.length || ears.heard >= (soon ? 5 : TRY_OTHERS))) ask();
+      if (waiting) return;
       try {
         if (!stream || stream.getAudioTracks().every((t) => t.readyState === 'ended')) connect();
       } catch { return end('blocked'); } // protected video, or a file this page may not read
@@ -147,13 +194,13 @@ globalThis.superSubsSync = (() => {
       if (loudest <= QUIET) return playing > 20 ? end('silent') : undefined;
       ears.add(video.currentTime, level);
       status.heard = ears.heard;
-      const offset = ears.judge();
-      if (offset !== null) end('done', offset);
+      const found = ears.judge();
+      if (found) end('done', found);
       else if (ears.heard >= ENOUGH) end('unsure');
     };
     timer = setInterval(tick, 50);
     return status;
   }
 
-  return { match, matchText, collector, listen };
+  return { match, matchText, collector, entriesOf, listen };
 })();

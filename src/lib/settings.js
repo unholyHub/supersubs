@@ -8,6 +8,7 @@ const DEFAULTS = {
   automatic: false,       // and turn the best match on without a click
   playerButton: true,     // show the SuperSubs button in the player
   autoTiming: true,       // check the delay after adding subtitles
+  tryOthers: true,        // compare more subtitles with the voices when the first does not fit
   smooth: true,           // load further ahead and get stuck videos going
   anyLayout: true,        // player shortcuts work on non-Latin keyboard layouts
   keepBright: true,       // do not let the player's shade darken our subtitles

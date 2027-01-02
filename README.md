@@ -1,6 +1,6 @@
 # SuperSubs
 
-Chrome extension that finds subtitles in your language and shows them inside a site's own video player.
+Chrome and Firefox extension that finds subtitles in your language and shows them inside a site's own video player.
 
 ## Try it
 
@@ -8,6 +8,17 @@ Chrome extension that finds subtitles in your language and shows them inside a s
 2. Choose **Load unpacked** and pick this folder.
 3. Open SuperSubs settings, pick your languages, agree to send searches to your subtitle sources and add a SubDL, SubSource or OpenSubtitles API key.
 4. Start a movie or episode, then click the SuperSubs button in the player or the toolbar icon.
+
+### In Firefox
+
+Needs Firefox 153 or newer.
+
+1. Run `npm run firefox`. It writes the Firefox version to `dist/firefox`. Run it again after every change.
+2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `dist/firefox/manifest.json`. Firefox removes it again when it closes.
+
+Both browsers run the same files. `build.js` only makes another manifest, and `src/lib/browser.js` tells the browsers apart. In Firefox the menu inside a player can use little more than messages and storage, so anything else goes through `background.js`.
+
+## How it is put together
 
 `src/player-button.js` adds the button to the player's control bar, or to the corner of the video if it finds no bar. Its menu is `popup.html` in a frame.
 
@@ -29,7 +40,7 @@ Chrome extension that finds subtitles in your language and shows them inside a s
 
 subsunacs.net has no API and its robots.txt keeps programs away from its downloads, so the menu only opens its search page.
 
-There is no build step. `npm test` runs the unit tests (Node 22 or newer).
+Chrome needs no build step. `npm test` runs the unit tests (Node 22 or newer).
 
 ## How the search works
 

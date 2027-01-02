@@ -1,16 +1,18 @@
 import { identify, looksLikeFilm } from './lib/identify.js';
 import { searchAll, fetchCues, hasKey } from './lib/search.js';
-import { savedKey, pickOf, keepPick } from './lib/saved.js';
+import { savedKey, savedKeys, pickOf, keepPick } from './lib/saved.js';
+import { lengthFit, isOut } from './lib/fit.js';
 import { timingsOf, keepTiming } from './lib/timings.js';
 import { withoutAds } from './lib/ads.js';
+import { BROWSER } from './lib/browser.js';
 import { widen } from './lib/subtitle.js';
 import { getSettings, saveSettings, cleanStyle, cleanPosition, CACHE, siteOf, isExcluded } from './lib/settings.js';
 
 // API keys live in storage.local. Keep web pages' content scripts out of it.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-const handlers = { detect, search, apply, openFile, openSite, adjust, timing, volume, unlockSound, soundMoved, popups, playerClick, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed };
-const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus', 'soundMoved', 'popups', 'playerClick'];
+const handlers = { whichTab, detect, search, apply, openFile, openSite, adjust, timing, volume, unlockSound, soundMoved, popups, playerClick, playback, mayFocus, videoStarted, playerButton, openSettings, openWelcome, style, moved, timed, others, fitted };
+const FROM_PAGES = ['videoStarted', 'playerButton', 'moved', 'timed', 'playback', 'mayFocus', 'soundMoved', 'popups', 'playerClick', 'others', 'fitted'];
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = Object.hasOwn(handlers, message?.type) ? handlers[message.type] : null;
@@ -24,6 +26,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   );
   return true;
 });
+
+/** The menu inside a player asks which tab it is in. In Firefox it cannot find out by itself. */
+async function whichTab(_message, sender) { return { tabId: sender.tab.id }; }
 
 /** Ask every frame in the tab what it is showing. Players often sit in an iframe. */
 async function readTab(tabId) {
@@ -107,14 +112,76 @@ async function apply({ tabId, result: wanted, media, auto }) {
   let result;
   let cues;
   let problem;
+  const { duration } = withVideo.video;
+  const fits = {};
+  let spare; // readable, but too long or too short for this video
   for (result of tries) {
-    try { cues = await cachedCues(result, media, settings); break; } catch (e) { problem ||= e; }
+    if (spare && !await isFree(result, media)) continue;
+    try { cues = await cachedCues(result, media, settings); } catch (e) { problem ||= e; continue; }
+    fits[result.id] = lengthFit(withoutAds(cues), duration);
+    if (!auto || !['long', 'short'].includes(fits[result.id].state)) break;
+    spare ||= { result, cues };
+    cues = null;
   }
+  if (!cues && spare) ({ result, cues } = spare);
   if (!cues) throw problem;
-  const shown = await show(tabId, withVideo, settings, cues, result, savedKey(result, media));
+  const picked = await pickOf(media) === result.id;
+  const shown = await show(tabId, withVideo, settings, cues, result, savedKey(result, media), auto && !picked && settings.tryOthers);
   if (!auto) await keepPick(media, result.id);
-  return shown;
+  return { ...shown, fits: await keepFits(tabId, fits) };
 }
+
+/** OpenSubtitles allows few downloads a day, so nothing is fetched from there just to compare it. */
+async function isFree(result, media) {
+  return !/opensubtitles/i.test(`${result.provider} ${result.via || ''}`) || (await savedKeys()).has(savedKey(result, media));
+}
+
+/** What downloading showed about the length of each subtitle, for the list in the menu. */
+async function keepFits(tabId, fits) {
+  const key = `tab:${tabId}`;
+  const { [key]: last } = await chrome.storage.session.get(key);
+  if (!last) return fits;
+  for (const r of last.results) if (fits[r.id]) r.fit = fits[r.id];
+  await chrome.storage.session.set({ [key]: last });
+  return fits;
+}
+
+/** The subtitles on screen do not seem to fit. Get a few others to compare with the voices. */
+async function others({ id, duration }, sender) {
+  const settings = await getSettings();
+  const tabId = sender.tab.id;
+  const { [`tab:${tabId}`]: last } = await chrome.storage.session.get(`tab:${tabId}`);
+  const now = last?.results.find((r) => r.id === id);
+  if (!now || !settings.consent) return { list: [] };
+  const names = new Set([now.name.toLowerCase()]);
+  const list = [];
+  const fits = {};
+  let tries = 0;
+  for (const r of last.results) {
+    if (list.length === 3 || tries === 4) break;
+    const name = r.name.toLowerCase();
+    if (r.id === id || r.language !== now.language || !r.confident || settings.hidden.includes(r.id) || (names.has(name) && !r.details?.length)) continue;
+    if (r.fit && isOut(r.fit, duration) || !await isFree(r, last.media)) continue;
+    names.add(name);
+    tries++;
+    try {
+      const cues = await cachedCues(r, last.media, settings);
+      fits[r.id] = lengthFit(withoutAds(cues), duration);
+      if (!isOut(fits[r.id], duration)) list.push({ id: r.id, key: savedKey(r, last.media), cues: forPlayer(cues, settings) });
+    } catch { /* unreadable, so the next one gets a turn */ }
+  }
+  await keepFits(tabId, fits);
+  return { list };
+}
+
+/** One of those fitted and is on screen now. It is the one to start with the next time. */
+async function fitted({ id }, sender) {
+  const { [`tab:${sender.tab.id}`]: last } = await chrome.storage.session.get(`tab:${sender.tab.id}`);
+  if (last?.results.some((r) => r.id === id)) await keepPick(last.media, id);
+  return {};
+}
+
+const forPlayer = (cues, settings) => (settings.hideAds ? withoutAds(cues) : cues).map((c) => ({ ...c, text: widen(c.text) }));
 
 /** A file from the user's computer. The menu has already read it. */
 async function openFile({ tabId, cues, id, language }) {
@@ -131,9 +198,9 @@ async function openSite() {
   return {};
 }
 
-async function show(tabId, withVideo, settings, cues, result, key) {
+async function show(tabId, withVideo, settings, cues, result, key, swap = false) {
   const answer = await chrome.tabs.sendMessage(tabId, {
-    type: 'show', cues: (settings.hideAds ? withoutAds(cues) : cues).map((c) => ({ ...c, text: widen(c.text) })), id: result.id, language: result.language, label: 'SuperSubs',
+    type: 'show', cues: forPlayer(cues, settings), swap, id: result.id, language: result.language, label: 'SuperSubs',
     style: settings.style, position: settings.position, autoTiming: settings.autoTiming,
     key, timings: await timingsOf(key)
   }, { frameId: withVideo.frameId });
@@ -175,8 +242,8 @@ async function moved({ position }) {
 }
 
 /** The delay of a subtitle was set or found. Use it again the next time. */
-async function timed({ key, duration, offset, hand }) {
-  if (typeof key === 'string' && Number.isFinite(duration) && Number.isFinite(offset)) await keepTiming(key, { duration, offset, hand: Boolean(hand) });
+async function timed({ key, duration, offset, rate, hand }) {
+  if (typeof key === 'string' && Number.isFinite(duration) && Number.isFinite(offset)) await keepTiming(key, { duration, offset, hand: Boolean(hand), ...(rate > 0.9 && rate < 1.1 && rate !== 1 ? { rate } : {}) });
   return {};
 }
 
@@ -207,17 +274,17 @@ async function openSettings() {
   return {};
 }
 
-async function adjust({ tabId, offset, off }) {
+async function adjust({ tabId, offset, rate, off }) {
   const { withVideo } = await readTab(tabId);
   if (!withVideo) throw new Error('There is no video on this page.');
-  return chrome.tabs.sendMessage(tabId, off ? { type: 'remove' } : { type: 'offset', offset }, { frameId: withVideo.frameId });
+  return chrome.tabs.sendMessage(tabId, off ? { type: 'remove' } : { type: 'offset', offset, rate }, { frameId: withVideo.frameId });
 }
 
 /** Start checking the delay, or just ask how the check is going. */
-async function timing({ tabId, start }) {
+async function timing({ tabId, start, swap }) {
   const { withVideo } = await readTab(tabId);
   if (!withVideo) throw new Error('There is no video on this page.');
-  return chrome.tabs.sendMessage(tabId, { type: 'timing', start }, { frameId: withVideo.frameId });
+  return chrome.tabs.sendMessage(tabId, { type: 'timing', start, swap }, { frameId: withVideo.frameId });
 }
 
 async function volume({ tabId, boost }) {
@@ -245,7 +312,7 @@ async function unlockSound({ tabId }) {
   const { withVideo, url } = await readTab(tabId);
   const sound = await soundOf(withVideo, url);
   if (sound.state !== 'server') return {};
-  if (!sound.allowed) throw new Error('Chrome needs your permission first.');
+  if (!sound.allowed) throw new Error(`${BROWSER} needs your permission first.`);
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [tabId],
     addRules: [{

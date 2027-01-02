@@ -5,9 +5,12 @@ import { toSliders, fromSliders, followPosition } from './lib/position.js';
 import { savedKey, savedKeys } from './lib/saved.js';
 import { PROVIDERS, hasKey } from './lib/search.js';
 import { readLocal } from './lib/local.js';
+import { BROWSER, isFirefox } from './lib/browser.js';
 
 const $ = (id) => document.getElementById(id);
-const embedded = new URLSearchParams(location.search).has('embed'); // inside a player
+const params = new URLSearchParams(location.search);
+const embedded = params.has('embed'); // inside a player
+const forFile = params.has('file'); // a window of its own, see below
 const fields = ['title', 'year', 'season', 'episode'];
 let tabId;
 let media = {};
@@ -73,13 +76,18 @@ for (const [i, tab] of tabs.entries()) {
   });
 }
 
+const nameOf = (r) => r.name || r.title;
+const isOff = (r) => ['long', 'short'].includes(r.fit?.state);
+const length = (s) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`);
+
 function render() {
   $('sync').hidden = $('remove').hidden = !applied;
   $('noSync').hidden = Boolean(applied);
   if (applied) $('offset').textContent = `${applied.offset > 0 ? '+' : ''}${applied.offset.toFixed(1)} s`;
   renderTiming();
   const wanted = readForm();
-  const nameOf = (r) => r.name || r.title;
+  // Downloading one shows whether its length suits this video. Those that do not go last.
+  results = [...results].sort((a, b) => Number(isOff(a)) - Number(isOff(b)));
   const names = results.map(nameOf);
   const gone = results.filter(isHidden).length;
   if (!gone) showingHidden = false;
@@ -91,6 +99,9 @@ function render() {
     const notes = [[PROVIDERS.find((p) => p.id === r.provider)?.name, r.via && `(${r.via})`].filter(Boolean).join(' ')];
     if (r.details && names.indexOf(nameOf(r)) !== names.lastIndexOf(nameOf(r))) notes.push(...r.details);
     if (r.hashMatch) notes.push('exact file match');
+    if (r.fit?.state === 'long') notes.push(`runs ${length(r.fit.by)} past the end of this video`);
+    if (r.fit?.state === 'short') notes.push(`stops ${length(r.fit.by)} before the end of this video`);
+    if (r.cinema) notes.push('made for a cinema recording');
     if (r.part) notes.push(`part ${r.part} of the movie only`);
     if (r.fullSeason) notes.push('season pack');
     if (r.hearingImpaired) notes.push('with sound descriptions');
@@ -141,26 +152,38 @@ function renderTiming() {
   const by = t?.moved ? applied.offset - t.from : 0;
   const quiet = 'Use −0.5 s and +0.5 s instead.';
   $('timing').textContent = !t ? '' : {
-    listening: `Comparing the subtitles with the voices. Keep watching, it usually takes one to two minutes of talking.${t.heard ? ` Listened for ${t.heard} s.` : ''}`,
+    listening: `${t.others ? `Comparing ${t.others + 1} subtitles` : 'Comparing the subtitles'} with the voices. Keep watching, it usually takes one to two minutes of talking.${t.heard ? ` Listened for ${t.heard} s.` : ''}`,
     saved: 'Using the timing from last time.',
     kept: 'Saved for this subtitle.',
-    done: t.moved ? `Moved the subtitles ${seconds(by)} ${by > 0 ? 'later' : 'earlier'} to match.` : 'The subtitles are in time.',
-    unsure: `Could not find the delay with certainty, so nothing was changed. These subtitles may be for another version. ${quiet}`,
+    done: t.swapped ? 'The first subtitles did not fit this video, so SuperSubs turned on others that do.'
+      : (t.moved ? `${Math.abs(by) >= 0.1 ? `Moved the subtitles ${seconds(by)} ${by > 0 ? 'later' : 'earlier'} to match.` : ''}${applied.rate !== t.fromRate ? ' Changed their speed to match this version of the movie.' : ''}`.trim() : 'The subtitles are in time.'),
+    unsure: `Could not find the delay with certainty, so nothing was changed. ${t.others ? `None of the ${t.others + 1} subtitles surely fits.` : 'These subtitles may be for another version.'} ${quiet}`,
     silent: `SuperSubs cannot hear any sound in this video. ${quiet}`,
     blocked: `This site does not let SuperSubs listen to the video. ${quiet}`
   }[t.state] || '';
   $('detect').disabled = t?.state === 'listening';
+  $('findFit').disabled = t?.state === 'listening' && t.tries;
+  $('findFit').hidden = !results.some((r) => r.id === applied?.id) || results.length < 2;
   $('undo').hidden = !t?.moved;
   clearTimeout(following);
   if (t?.state === 'listening') following = setTimeout(() => timing(false), 2000);
 }
 
-async function timing(start) {
+async function timing(start, swap = false) {
   const id = applied?.id;
   try {
-    const answer = await ask('timing', { start });
+    const answer = await ask('timing', { start, swap });
     if (applied?.id !== id || busy) return;
+    const other = answer.applied.id !== id;
+    const finished = applied.timing?.state === 'listening' && answer.applied.timing?.state !== 'listening';
     applied = answer.applied;
+    if (other || finished) { // others were downloaded meanwhile, and one of them may be on now
+      const { last } = await ask('detect');
+      if (last) for (const r of results) r.fit = last.results.find((x) => x.id === r.id)?.fit || r.fit;
+      saved = await savedKeys();
+      if (other) say(`Turned on one that fits this video: ${nameOf(results.find((r) => r.id === applied.id) || {}) || 'another subtitle'}`);
+      render();
+    }
   } catch { return; } // turned off meanwhile
   $('offset').textContent = `${applied.offset > 0 ? '+' : ''}${applied.offset.toFixed(1)} s`;
   renderTiming();
@@ -222,8 +245,13 @@ async function use(result, auto = false) {
   setBusy(true);
   say(saved.has(savedKey(result, readForm())) ? 'Adding subtitles…' : `Downloading from ${PROVIDERS.find((p) => p.id === result.provider)?.name || 'the source'}…`);
   try {
-    ({ applied } = await ask('apply', { result, media: readForm(), auto }));
-    say(`${languageName(result.language)} subtitles are on.`);
+    const answer = await ask('apply', { result, media: readForm(), auto });
+    ({ applied } = answer);
+    for (const r of results) r.fit = answer.fits[r.id] || r.fit;
+    const fit = answer.fits[applied.id];
+    say(fit?.state === 'long' ? `Subtitles are on, but they run ${length(fit.by)} past the end of this video. They are probably for another version.`
+      : fit?.state === 'short' ? `Subtitles are on, but they stop ${length(fit.by)} before the end of this video. They are probably for another version.`
+        : `${languageName(result.language)} subtitles are on.`);
   } catch (e) { say(e.message, true); }
   saved = await savedKeys();
   setBusy(false);
@@ -248,7 +276,15 @@ async function openFile(file) {
   setBusy(false);
   render();
 }
-$('open').addEventListener('click', () => $('file').click());
+$('open').addEventListener('click', async () => {
+  // Firefox closes the toolbar menu as soon as its window for choosing a file opens, and the file
+  // is lost. A small window of our own stays.
+  if (isFirefox && !embedded && !params.has('tab')) {
+    await chrome.windows.create({ url: chrome.runtime.getURL(`src/popup.html?tab=${tabId}&file`), type: 'popup', width: 420, height: 620 });
+    return close();
+  }
+  $('file').click();
+});
 $('file').addEventListener('change', () => { openFile($('file').files[0]); $('file').value = ''; });
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => { e.preventDefault(); if (!$('panels').hidden) openFile(e.dataTransfer.files[0]); });
@@ -344,11 +380,11 @@ function renderSound() {
   $('boost').disabled = !$('unlock').hidden;
   const hosts = (sound.origins || []).map((o) => o.split('/')[2]).join(' and ');
   $('unlockText').textContent = ask
-    ? `Chrome keeps the sound of this video locked, because the file comes from another server. To boost it, Chrome will ask you to allow SuperSubs on ${hosts}. The video then reloads once, at the same spot.`
+    ? `${BROWSER} keeps the sound of this video locked, because the file comes from another server. To boost it, ${BROWSER} will ask you to allow SuperSubs on ${hosts}. The video then reloads once, at the same spot.`
     : sound.state === 'protected' ? 'This video is copy protected, so its volume cannot be boosted.' : sound.why || '';
 }
 $('allowSound').addEventListener('click', async () => {
-  const allowed = await chrome.permissions.request({ origins: sound.origins }).catch(() => false);
+  const allowed = await chrome.permissions?.request({ origins: sound.origins }).catch(() => false);
   if (!allowed) return say('Without that permission the volume stays as it is.');
   sound.allowed = true;
   say('Allowed. Move the slider to make the video louder.');
@@ -375,9 +411,9 @@ async function boost() {
 }
 $('boost').addEventListener('input', boost);
 
-async function shift(by) {
+async function shift(by, rate) {
   if (!applied) return;
-  try { ({ applied } = await ask('adjust', { offset: Math.round((applied.offset + by) * 10) / 10 })); } catch (e) { say(e.message, true); }
+  try { ({ applied } = await ask('adjust', { offset: Math.round((applied.offset + by) * 10) / 10, rate })); } catch (e) { say(e.message, true); }
   render();
 }
 
@@ -396,7 +432,8 @@ if (embedded) {
 $('earlier').addEventListener('click', () => shift(-0.5));
 $('later').addEventListener('click', () => shift(0.5));
 $('detect').addEventListener('click', () => timing(true));
-$('undo').addEventListener('click', () => shift(applied.timing.from - applied.offset));
+$('findFit').addEventListener('click', () => timing(true, true));
+$('undo').addEventListener('click', () => shift(applied.timing.from - applied.offset, applied.timing.fromRate));
 $('remove').addEventListener('click', async () => {
   try { ({ applied } = await ask('adjust', { off: true })); say('Subtitles are off.'); } catch (e) { say(e.message, true); }
   render();
@@ -448,8 +485,8 @@ $('resetPosition').addEventListener('click', () => { fillPosition(null); send({ 
 
 async function start() {
   // ?tab= lets the popup page be opened on its own for testing.
-  tabId = Number(new URLSearchParams(location.search).get('tab')) ||
-    (embedded ? await chrome.tabs.getCurrent() : (await chrome.tabs.query({ active: true, currentWindow: true }))[0])?.id;
+  tabId = Number(params.get('tab')) ||
+    (embedded ? (await ask('whichTab')).tabId : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id);
   let now;
   try { now = await ask('detect'); } catch { now = { site: '', media: {}, hasVideo: false }; }
   ({ media, applied } = now);
@@ -481,6 +518,7 @@ async function start() {
   $('search').open = !media.title;
   render();
   $('results').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+  if (forFile) { openTab($('tab-file')); return say('Click Open subtitle file and choose your file.'); }
   if (!now.hasVideo) return say('No video found on this page yet. Start the video, then open SuperSubs again.');
   if (applied) return say(onText());
   if (now.last && results.length) {

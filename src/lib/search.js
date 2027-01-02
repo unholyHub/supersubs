@@ -14,6 +14,16 @@ const SOURCE_WORDS = ['web', 'webdl', 'webrip', 'bluray', 'brrip', 'bdrip', 'hdt
 /** "CD1" and "CD2" releases split a film in two, and each file covers only its half. */
 const partOf = (name) => Number(/(?:^|[\W_])(?:cd|disc|part)[\W_]?([1-9])(?!\d)/i.exec(name || '')?.[1]) || null;
 
+/** Filmed in a cinema. Those are cut and timed in their own way, and streams are seldom made from them. */
+const CINEMA = /^(?:(?:hd|hq)?(?:ts|tc|cam)(?:rip)?|telesync|telecine|pdvd|predvd(?:rip)?)$/;
+const PROPER = /^(?:web|webdl|webrip|bluray|blu|brrip|bdrip|hdtv|dvdrip|remux)$/;
+export function isCinema(name, title = '') {
+  const parts = (s) => (s || '').toLowerCase().replace(/\.(?:ts|srt|sub|mkv|mp4|avi|zip|rar)$/, '').split(/[^\p{L}\p{N}]+/u);
+  const own = parts(title);
+  const found = parts(name).filter((w) => !own.includes(w));
+  return found.some((w) => CINEMA.test(w)) && !found.some((w) => PROPER.test(w));
+}
+
 /** tell(sources, results) is called at the start and each time a source has answered. */
 export async function searchAll(media, settings, tell = () => {}) {
   const active = PROVIDERS.filter((p) => p.configured(settings));
@@ -76,9 +86,12 @@ function score(r, media) {
 
   let s = fit * 40;
   if (part) s -= 30;
+  const cinema = !r.hashMatch && isCinema(r.name, media.title);
+  if (cinema && !isCinema(media.fileName, media.title)) s -= 35;
   if (r.hashMatch) s += 100;
   if (media.fileName) s += overlap(media.fileName, r.name) * 30;
   else if (words(r.name).some((w) => SOURCE_WORDS.slice(0, 3).includes(w))) s += 6; // streams are web releases
+  else if (words(r.name).some((w) => ['bluray', 'brrip', 'bdrip'].includes(w))) s += 4; // or made from a disc
   if (yearOff > 1) s -= 30;
   s += Math.min(10, Math.log10(1 + r.downloads) * 2.5);
   if (r.trusted) s += 3;
@@ -88,7 +101,7 @@ function score(r, media) {
   // Its free downloads run out first, so use it when the others have nothing as good.
   if (r.provider === opensubtitles.id) s -= 15;
   return {
-    score: s, wrongEpisode, part,
+    score: s, wrongEpisode, part, cinema,
     confident: r.hashMatch || (!part && (Boolean(media.imdbId && !r.title) || (fit >= 0.6 && yearOff <= 1)))
   };
 }

@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { guessLanguage, readLocal } from '../src/lib/local.js';
 import { identify, looksLikeFilm, parseTitle } from '../src/lib/identify.js';
 import { decode, parseSubtitle } from '../src/lib/subtitle.js';
-import { rank, chooseEntry } from '../src/lib/search.js';
+import { rank, chooseEntry, isCinema } from '../src/lib/search.js';
+import { lengthFit, isOut } from '../src/lib/fit.js';
 import { searchUrl } from '../src/providers/opensubtitles.js';
 import { defaultLanguages, toOpenSubtitles, fromOpenSubtitles } from '../src/lib/languages.js';
 import { cleanStyle, cleanPosition } from '../src/lib/settings.js';
@@ -107,6 +108,49 @@ test('OpenSubtitles is kept for when it is the better match', () => {
   const both = [r({ name: 'os', title: 'Dark', provider: 'opensubtitles', downloads: 90000, trusted: true }), r({ name: 'ss', title: 'Dark', provider: 'subsource' })];
   assert.equal(rank(both, { title: 'Dark' }, ['en'])[0].name, 'ss');
   assert.equal(rank([{ ...both[0], hashMatch: true }, both[1]], { title: 'Dark' }, ['en'])[0].name, 'os');
+});
+
+test('cinema recordings go below proper releases, unless that is what plays', () => {
+  const names = ['Inception.TS.XviD-KiK', 'Inception.2010.1080p.BluRay.x265-RARBG', 'Inception TS READNFO V2 XViD - IMAGiNE'];
+  const list = names.map((name) => r({ name, title: 'Inception' }));
+  const out = rank(list, { title: 'Inception' }, ['en']);
+  assert.equal(out[0].name, names[1]);
+  assert.deepEqual(out.map((x) => x.cinema), [false, true, true]);
+  assert.equal(rank(list, { title: 'Inception', fileName: 'Inception.TS.XviD-KiK.avi' }, ['en'])[0].name, names[0]);
+  assert.ok(!isCinema('Cam.2018.1080p', 'Cam') && !isCinema('Film.2010.ts') && !isCinema('Film.TS.and.BluRay'));
+});
+
+test('the length of a subtitle tells another cut of the film', () => {
+  const upTo = (end) => Array.from({ length: 100 }, (_, i) => ({ start: (end * i) / 100, end: (end * (i + 1)) / 100, text: 'x' }));
+  assert.equal(lengthFit(upTo(8400), 8880).state, 'fits');
+  assert.equal(lengthFit(upTo(9600), 8880).state, 'long');
+  assert.equal(lengthFit(upTo(4400), 8880).state, 'short');
+  assert.equal(lengthFit(upTo(8400), 30).state, 'unknown');
+  assert.equal(isOut(lengthFit(upTo(9100), 8880), 8880), false); // could be the 4% slower one
+});
+
+test('the voices choose between subtitles and find a different speed', async () => {
+  await import('../src/sync.js');
+  const { collector, entriesOf } = globalThis.superSubsSync;
+  const make = (seed) => { let at = 20; return Array.from({ length: 900 }, (_, i) => { const start = at + ((i * seed) % 50) / 10; at = start + 1 + ((i * (seed % 97)) % 25) / 10; return { start, end: at, text: 'Hi' }; }); };
+  const right = make(7919);
+  const wrong = make(6133);
+  const hear = (voices, others, from, seconds) => {
+    const ears = collector(others.flatMap((c, i) => entriesOf(c, i)));
+    for (let t = from; t < from + seconds; t += 0.05) {
+      const talking = voices.some((c) => t >= c.start && t < c.end);
+      ears.add(t, talking ? -30 + 14 * Math.sin(t * 23) + 5 * Math.sin(t * 71) : -50 + Math.sin(t * 31));
+      const m = ears.judge();
+      if (m) return m;
+    }
+    return null;
+  };
+  assert.equal(hear(right, [wrong], 1000, 200), null);
+  const a = hear(right, [wrong, right.map((c) => ({ ...c, start: c.start + 3, end: c.end + 3 }))], 1000, 200);
+  assert.ok(a.index === 1 && a.rate === 1 && Math.abs(a.offset + 3) < 0.4, JSON.stringify(a));
+  const slow = right.map((c) => ({ ...c, start: c.start * 25 / (24000 / 1001), end: c.end * 25 / (24000 / 1001) }));
+  const b = hear(right, [slow], 1000, 200);
+  assert.ok(b.rate < 1 && Math.abs(b.offset) < 0.4, JSON.stringify(b));
 });
 
 const r = (o) => ({ id: o.name + o.language, title: '', name: '', language: 'en', downloads: 0, ...o });
@@ -231,4 +275,15 @@ test('the delay is kept for each subtitle and video length', () => {
   for (let i = 0; i < 1000; i++) all = withTiming(all, `b${i}`, { duration: 1, offset: 0 });
   assert.equal(Object.keys(all).length, 1000);
   assert.equal(all.a, undefined);
+});
+
+test('the Firefox manifest', async () => {
+  const { forFirefox } = await import('../build.js');
+  const chrome = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url)));
+  const made = forFirefox(chrome);
+  assert.equal(made.version, chrome.version);
+  assert.deepEqual(made.background, { scripts: ['src/background.js'], type: 'module' });
+  assert.ok(!('minimum_chrome_version' in made) && !('optional_host_permissions' in made));
+  assert.ok(made.host_permissions.includes('https://*/*') && made.host_permissions.includes('https://*.subdl.com/*'));
+  assert.deepEqual(made.content_scripts, chrome.content_scripts);
 });

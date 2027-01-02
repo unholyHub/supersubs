@@ -1,7 +1,7 @@
 {
   "name": "supersubs",
-  "version": "0.28.0",
+  "version": "0.30.0",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" }
+  "scripts": { "test": "node --test", "firefox": "node build.js" }
 }

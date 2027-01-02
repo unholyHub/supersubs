@@ -2,6 +2,7 @@
 // and again from the menu or Settings for as long as no key is saved.
 import { getSettings, saveSettings } from './lib/settings.js';
 import { languageName } from './lib/languages.js';
+import { BROWSER } from './lib/browser.js';
 import { PROVIDERS, hasKey } from './lib/search.js';
 import { cleanAddress, originOf } from './providers/bazarr.js';
 
@@ -179,7 +180,7 @@ async function check() {
     checking = true;
     const allowed = await chrome.permissions.request({ origins: [originOf(values.bazarrUrl)] }).catch(() => false);
     checking = false;
-    if (!allowed) return say('Chrome needs your permission to reach that address. Click “Check and save” again and choose Allow.', 'bad');
+    if (!allowed) return say(`${BROWSER} needs your permission to reach that address. Click “Check and save” again and choose Allow.`, 'bad');
   }
   checking = true;
   $('save').disabled = true;
@@ -215,6 +216,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   show();
 });
 
+for (const el of document.querySelectorAll('.browser')) el.textContent = BROWSER;
 choose(service);
 show();
 if (location.hash) $('step-key').scrollIntoView();

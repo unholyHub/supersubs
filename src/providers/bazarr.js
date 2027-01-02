@@ -11,13 +11,23 @@ export const id = 'bazarr';
 export const name = NAME;
 export const configured = (s) => Boolean(cleanAddress(s.bazarrUrl) && s.bazarrKey);
 
-/** "192.168.1.5:6767/" becomes "http://192.168.1.5:6767". null if it is not a web address. */
+/** This computer, the home network, or a private network such as Tailscale. */
+function isNearby(host) {
+  const [a, b] = /^\d+\.\d+\.\d+\.\d+$/.test(host) ? host.split('.').map(Number) : [];
+  if (a !== undefined) return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b < 32) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b < 128);
+  if (host.startsWith('[')) return host === '[::1]' || /^\[f(?:[cd]|e[89ab])/.test(host);
+  return !host.includes('.') || /\.(?:local|lan|home|internal|localhost|home\.arpa|ts\.net)$/.test(host);
+}
+
+/** "192.168.1.5:6767/" becomes "http://192.168.1.5:6767". null if it is not a web address,
+ * or would send the key over the internet without encryption. */
 export function cleanAddress(raw) {
   const text = (raw || '').trim();
   if (!text) return null;
   try {
     const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `http://${text}`);
     if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+    if (url.protocol === 'http:' && !isNearby(url.hostname)) return null;
     return url.origin + url.pathname.replace(/\/+$/, '').replace(/\/api\/v1$/, '');
   } catch { return null; }
 }

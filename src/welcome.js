@@ -174,7 +174,7 @@ async function check() {
   let old;
   if (now.id === 'bazarr') {
     values.bazarrUrl = cleanAddress($('address').value);
-    if (!values.bazarrUrl) return say(`Type the address of your server, such as ${SERVER}.`, 'bad');
+    if (!values.bazarrUrl) return say(`Type the address of your server, such as ${SERVER}. On the internet, it must start with https.`, 'bad');
     old = originOf(settings.bazarrUrl);
     // Chrome asks the user. It only does so straight after a click, so nothing may be awaited before this.
     checking = true;

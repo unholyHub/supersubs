@@ -283,7 +283,12 @@ test('the Firefox manifest', async () => {
   const made = forFirefox(chrome);
   assert.equal(made.version, chrome.version);
   assert.deepEqual(made.background, { scripts: ['src/background.js'], type: 'module' });
-  assert.ok(!('minimum_chrome_version' in made) && !('optional_host_permissions' in made));
-  assert.ok(made.host_permissions.includes('https://*/*') && made.host_permissions.includes('https://*.subdl.com/*'));
+  assert.ok(!('minimum_chrome_version' in made));
+  assert.ok(!made.permissions.includes('declarativeNetRequestWithHostAccess'));
   assert.deepEqual(made.content_scripts, chrome.content_scripts);
+});
+
+test('a server of your own may use http only nearby', () => {
+  for (const near of ['localhost:6767', '127.0.0.1:6767', '192.168.1.5:6767/', 'http://10.0.0.2', 'nas:6767', 'http://nas.local', '[::1]:6767', '[fd00::1]:6767', '100.100.1.2', 'https://subs.example.com']) assert.ok(cleanAddress(near), near);
+  for (const far of ['http://subs.example.com', 'subs.example.com:6767', 'http://8.8.8.8:6767', 'http://172.32.0.1', 'http://[2001:db8::1]']) assert.equal(cleanAddress(far), null, far);
 });

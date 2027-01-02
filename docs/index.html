@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>SuperSubs privacy policy</title>
-<meta name="claude:search" content="Privacy policy of SuperSubs, a Chrome extension that finds subtitles online and shows them in a site's video player. It lists what the extension sends, to whom, what it keeps in the browser and how to delete it. A plain text page, black on white.">
+<meta name="claude:search" content="Privacy policy of SuperSubs, a Chrome and Firefox extension that finds subtitles online and shows them in a site's video player. It lists what the extension sends, to whom, what it keeps in the browser and how to delete it. A plain text page, black on white.">
 <meta name="viewport" content="width=device-width">
 <style>
 *{box-sizing:border-box}body{margin:0;color-scheme:light;background:#fff;color:#1a1c21;font:17px/1.6 "Helvetica Neue",Helvetica,Arial,sans-serif}
@@ -8,7 +8,7 @@ main{max-width:720px;margin:0 auto;padding:48px 20px 80px}h1{font-size:36px;line
 .d{color:#555b66}a{color:#1f4fb8}
 </style></head><body><main>
 <h1>SuperSubs privacy policy</h1>
-<p class="d">In effect from January 1, 2027. Applies to the SuperSubs extension for Chrome, made by Zhivko Kabaivanov.</p>
+<p class="d">In effect from January 2, 2027. Applies to the SuperSubs extension for Chrome and Firefox, made by Zhivko Kabaivanov.</p>
 <p><strong>SuperSubs sends nothing to its developer.</strong> It has no analytics, ads or accounts of its own. To find subtitles, it contacts only the subtitle services you add, and only after you agree.</p>
 
 <h2>What is sent, and to whom</h2>
@@ -20,16 +20,16 @@ main{max-width:720px;margin:0 auto;padding:48px 20px 80px}h1{font-size:36px;line
 <li>for OpenSubtitles only: a fingerprint of the video file, if the page plays a plain file, and your OpenSubtitles user name and password if you entered them</li>
 <li>which subtitle file you want, when one is downloaded</li>
 </ul>
-<p>The services are <a href="https://subdl.com">SubDL</a>, <a href="https://subsource.net">SubSource</a> and <a href="https://www.opensubtitles.com">OpenSubtitles</a>. If you run your own <a href="https://github.com/LavX/bazarr">Bazarr+</a> server and enter its address, it gets the same details and passes them on to the subtitle providers you set up in it. Like any website, they also see your IP address. What they do with this is covered by their own privacy policies. All of it is sent over an encrypted connection (HTTPS), except to your own Bazarr+ server if you enter an address that starts with http.</p>
+<p>The services are <a href="https://subdl.com">SubDL</a>, <a href="https://subsource.net">SubSource</a> and <a href="https://www.opensubtitles.com">OpenSubtitles</a>. If you run your own <a href="https://github.com/LavX/bazarr">Bazarr+</a> server and enter its address, it gets the same details and passes them on to the subtitle providers you set up in it. Like any website, they also see your IP address. What they do with this is covered by their own privacy policies. All of it is sent over an encrypted connection (HTTPS), except to your own Bazarr+ server if you enter an address on your computer or home network that starts with http.</p>
 <p>The address of the page you are on is not sent to them.</p>
 
 <h2>What SuperSubs reads on a page</h2>
-<p>To recognize what is playing, it reads the page's title, headings, movie details and address, and the address of the video. To work out the subtitle delay, it compares the sound of the video with the subtitles. The sound is handled inside your browser and is never recorded or sent. The same goes for the volume boost. If a video file comes from another server, the boost asks you first, through Chrome, for access to that server and to the page. It is used only to play that video louder.</p>
+<p>To recognize what is playing, it reads the page's title, headings, movie details and address, and the address of the video. To work out the subtitle delay, it compares the sound of the video with the subtitles. The sound is handled inside your browser and is never recorded or sent. The same goes for the volume boost. In Chrome, if a video file comes from another server, the boost asks you first for access to that server and to the page. It is used only to play that video louder.</p>
 
 <h2>What is kept in your browser</h2>
 <ul>
 <li>your settings, including the sites you turned SuperSubs off on</li>
-<li>your keys, the address of your Bazarr+ server if you entered one, and your OpenSubtitles user name and password if you entered them. Chrome stores these without extra encryption, so use a password that you do not use elsewhere</li>
+<li>your keys, the address of your Bazarr+ server if you entered one, and your OpenSubtitles user name and password if you entered them. The browser stores these without extra encryption, so use a password that you do not use elsewhere</li>
 <li>up to 200 subtitles that you have used</li>
 <li>which subtitles you hid, the delay of up to 1,000 subtitles with the length of the video, and which subtitle you picked for each of the last 1,000 movies and episodes</li>
 <li>how many searches or downloads you have left today</li>
@@ -38,16 +38,16 @@ main{max-width:720px;margin:0 auto;padding:48px 20px 80px}h1{font-size:36px;line
 
 <h2>What your data is used for</h2>
 <p>Only to find subtitles, show them, and run the playback settings you turned on. It is not sold, not used for ads or credit decisions, and not given to anyone except the subtitle services above.</p>
-<p>SuperSubs follows the Chrome Web Store User Data Policy, including its Limited Use requirements.</p>
+<p>SuperSubs follows the Chrome Web Store User Data Policy, including its Limited Use requirements, and Mozilla's Add-on Policies. In Firefox it does not run in private windows.</p>
 
 <h2>Your choices</h2>
 <ul>
 <li>Stop all searches: turn off "I agree to send searches to the sources I add" in Settings.</li>
 <li>Stop automatic searches only: turn off "Search by itself when a movie or episode starts".</li>
 <li>Delete saved subtitles: use the button in Settings.</li>
-<li>Delete everything: remove the extension from Chrome.</li>
+<li>Delete everything: remove the extension from your browser.</li>
 </ul>
 
 <h2>Changes and contact</h2>
-<p>If SuperSubs starts to handle data differently, this page will change and the extension will tell you before it happens. For questions, use the contact email on the SuperSubs page in the Chrome Web Store.</p>
+<p>If SuperSubs starts to handle data differently, this page will change and the extension will tell you before it happens. For questions, use the contact email on the SuperSubs page in the store you installed it from.</p>
 </main></body></html>

@@ -202,7 +202,7 @@ for (const button of document.querySelectorAll('[data-test]')) {
     const typed = typedKeys();
     if (provider.id === 'bazarr') {
       const origin = originOf(typed.bazarrUrl);
-      if (!origin) return show('Type the address of your server first, such as http://localhost:6767.', 'bad');
+      if (!origin) return show('Type the address of your server first, such as http://localhost:6767. On the internet, it must start with https.', 'bad');
       if (!typed.bazarrKey) return show('Paste a key first.', 'bad');
       // Chrome asks the user. It only does so straight after a click, so nothing may come before this.
       if (!await chrome.permissions.request({ origins: [origin] })) return show(`${BROWSER} needs your permission to reach that address.`, 'bad');

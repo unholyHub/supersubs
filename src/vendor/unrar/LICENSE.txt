@@ -1,5 +1,8 @@
-This folder is taken from node-unrar-js 2.0.2, https://github.com/YuJianrong/node-unrar.js
-It is the official UnRAR library compiled to WebAssembly. SuperSubs changed the import paths and two functions in unrar.js.
+unrar.js and unrar.wasm are exact, unchanged copies from node-unrar-js 2.0.2 (esm/js):
+https://registry.npmjs.org/node-unrar-js/-/node-unrar-js-2.0.2.tgz
+Source: https://github.com/YuJianrong/node-unrar.js
+It is the official UnRAR library compiled to WebAssembly. src/lib/unrar.js is how SuperSubs uses it,
+and is written after the Extractor classes of node-unrar-js.
 
 == node-unrar-js ==
 

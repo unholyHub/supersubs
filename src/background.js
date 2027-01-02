@@ -299,6 +299,7 @@ const patternOf = (url) => { const { protocol, hostname } = new URL(url); return
 async function soundOf(withVideo, url) {
   const state = withVideo?.video.sound || 'ok';
   if (state !== 'server') return { state };
+  if (!chrome.declarativeNetRequest) return { state: 'locked' }; // the Firefox version, see build.js
   const page = /^https?:/.test(withVideo.url) ? withVideo.url : url;
   const origins = [...new Set([patternOf(page), patternOf(withVideo.video.src)])];
   return { state, origins, allowed: await chrome.permissions.contains({ origins }) };
@@ -326,7 +327,7 @@ async function unlockSound({ tabId }) {
   return answer;
 }
 async function soundMoved(_message, sender) { return unlockSound({ tabId: sender.tab.id }); }
-function lockSound(tabId) { return chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [tabId] }); }
+function lockSound(tabId) { return chrome.declarativeNetRequest?.updateSessionRules({ removeRuleIds: [tabId] }); }
 
 /** Whether clicks on a player may open tabs on this site. See popups.js. */
 async function popups(_message, sender) {

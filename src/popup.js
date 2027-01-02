@@ -375,13 +375,14 @@ let boosting = false;
 let sound = { state: 'ok' };
 function renderSound() {
   const ask = sound.state === 'server' && !sound.allowed;
-  $('unlock').hidden = !ask && sound.state !== 'protected' && sound.state !== 'refused';
+  $('unlock').hidden = !ask && !['protected', 'refused', 'locked'].includes(sound.state);
   $('allowSound').hidden = !ask;
   $('boost').disabled = !$('unlock').hidden;
   const hosts = (sound.origins || []).map((o) => o.split('/')[2]).join(' and ');
   $('unlockText').textContent = ask
     ? `${BROWSER} keeps the sound of this video locked, because the file comes from another server. To boost it, ${BROWSER} will ask you to allow SuperSubs on ${hosts}. The video then reloads once, at the same spot.`
-    : sound.state === 'protected' ? 'This video is copy protected, so its volume cannot be boosted.' : sound.why || '';
+    : sound.state === 'protected' ? 'This video is copy protected, so its volume cannot be boosted.'
+      : sound.state === 'locked' ? `The file of this video comes from another server, and ${BROWSER} keeps its sound locked. So its volume cannot be boosted.` : sound.why || '';
 }
 $('allowSound').addEventListener('click', async () => {
   const allowed = await chrome.permissions?.request({ origins: sound.origins }).catch(() => false);

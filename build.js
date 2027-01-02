@@ -7,19 +7,21 @@ import { fileURLToPath } from 'node:url';
 const OLDEST = '153.0';
 
 export function forFirefox(chrome) {
-  const { $schema, minimum_chrome_version, background, host_permissions, optional_host_permissions, ...rest } = chrome;
+  const { $schema, minimum_chrome_version, background, ...rest } = chrome;
   return {
     ...rest,
-    // Firefox already asks for all sites when installing, because of the player button. Its menu inside a
-    // player has no way to ask for more later, so the sites of the videos themselves go in the same question.
-    host_permissions: [...host_permissions, ...optional_host_permissions],
+    // Mozilla does not allow add-ons to loosen a server's security headers, which the volume boost
+    // does in Chrome for videos from another server. Everything else works without it.
+    permissions: rest.permissions.filter((p) => !p.startsWith('declarativeNetRequest')),
     background: { scripts: [background.service_worker], type: background.type },
+    incognito: 'not_allowed', // Mozilla: nothing from private windows may be stored, and SuperSubs remembers picks
     browser_specific_settings: {
       gecko: {
         id: 'supersubs@unholyhub.github.io', // never change it: Firefox would take it for another add-on
         strict_min_version: OLDEST,
-        // Firefox shows this when installing. The title of what is playing goes to the subtitle sources.
-        data_collection_permissions: { required: ['websiteContent'] }
+        // Firefox shows these when installing. The title of what is playing goes to the subtitle sources,
+        // with the user's own key for each, and a name and password for OpenSubtitles if they were entered.
+        data_collection_permissions: { required: ['websiteContent', 'authenticationInfo'] }
       }
     }
   };

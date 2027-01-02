@@ -16,6 +16,10 @@ Needs Firefox 153 or newer.
 1. Run `npm run firefox`. It writes the Firefox version to `dist/firefox`. Run it again after every change.
 2. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `dist/firefox/manifest.json`. Firefox removes it again when it closes.
 
+To build the package for addons.mozilla.org, zip the contents of `dist/firefox`, with `manifest.json` at the top. The build needs Node 22 or newer and no other packages.
+
+The Firefox version cannot boost the volume of a video file that comes from another server, and does not run in private windows. `build.js` says why.
+
 Both browsers run the same files. `build.js` only makes another manifest, and `src/lib/browser.js` tells the browsers apart. In Firefox the menu inside a player can use little more than messages and storage, so anything else goes through `background.js`.
 
 ## How it is put together
@@ -36,7 +40,7 @@ Both browsers run the same files. `build.js` only makes another manifest, and `s
 
 `src/welcome.html` is the guide that opens after installing. It leads to the first free key, and has the steps for setting up a Bazarr+ server.
 
-`src/lib/local.js` opens a subtitle file from the computer. `src/vendor/unrar` unpacks RAR files (see its LICENSE.txt).
+`src/lib/local.js` opens a subtitle file from the computer. `src/vendor/unrar` unpacks RAR files. It is an unchanged copy of node-unrar-js 2.0.2 (see its LICENSE.txt), and `src/lib/unrar.js` uses it.
 
 subsunacs.net has no API and its robots.txt keeps programs away from its downloads, so the menu only opens its search page.
 
